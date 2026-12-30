@@ -130,8 +130,35 @@ const VUE_DEPART = 1;
 /** Le camion repart : au bout de ce délai sans toucher la carte, elle revient sur lui toute seule. */
 const RETOUR_AUTO_MS = 5000;
 const VITESSE_ROULE = 2;
-const ORANGE = '#ff8a1f';
+/** Le bleu du trajet : la seule couleur vive de la carte. Le même que sur l'icône de l'appli. */
+const TRAJET = '#3ea6ff';
 const FAIT = '#5d6f94';
+
+/**
+ * Le camion de collecte vu du dessus, l'avant vers le haut. Le milieu du dessin est le milieu du camion :
+ * c'est lui qui est posé sur la position du GPS.
+ */
+const DESSIN_CAMION =
+  '<svg viewBox="0 0 72 148" aria-hidden="true">' +
+  '<defs><linearGradient id="phares" x1="0" y1="1" x2="0" y2="0">' +
+  '<stop offset="0" stop-color="#fff3b8" stop-opacity="0.8"/><stop offset="1" stop-color="#fff3b8" stop-opacity="0"/>' +
+  '</linearGradient></defs>' +
+  // Le rond de position.
+  `<circle cx="36" cy="74" r="34" fill="${TRAJET}" fill-opacity="0.22" stroke="${TRAJET}" stroke-opacity="0.6" stroke-width="2"/>` +
+  // Le faisceau des phares.
+  '<path d="M24 38 L8 4 H64 L48 38 Z" fill="url(#phares)"/>' +
+  // L'ombre, puis les rétroviseurs.
+  '<rect x="20" y="38" width="38" height="82" rx="8" fill="#000" fill-opacity="0.35"/>' +
+  '<rect x="11" y="44" width="8" height="5" rx="2" fill="#0f1a30"/><rect x="53" y="44" width="8" height="5" rx="2" fill="#0f1a30"/>' +
+  // La benne, ses nervures, et la trémie verte à l'arrière.
+  '<rect x="17" y="60" width="38" height="54" rx="6" fill="#f4f7fb" stroke="#0f1a30" stroke-width="3"/>' +
+  '<path d="M22 71 H50 M22 81 H50 M22 91 H50" stroke="#c3cee0" stroke-width="2.5" stroke-linecap="round"/>' +
+  '<rect x="21" y="101" width="30" height="9" rx="3" fill="#3ddc84"/>' +
+  // La cabine, son pare-brise et son gyrophare.
+  `<rect x="19" y="34" width="34" height="25" rx="7" fill="${TRAJET}" stroke="#0f1a30" stroke-width="3"/>` +
+  '<path d="M24 39 H48 L46 46 H26 Z" fill="#0f1a30"/>' +
+  '<circle cx="36" cy="52" r="3.2" fill="#ffc53d"/>' +
+  '</svg>';
 
 /** Dessine un picto dans une petite image, pour le poser sur la carte. */
 function picto(taille: number, dessin: (c: CanvasRenderingContext2D) => void): ImageData {
@@ -252,7 +279,7 @@ export interface Carte {
   /** Dessine le trajet enregistré et ses arrêts. La ligne est en [longitude, latitude]. */
   montrerTrace(ligne: [number, number][], arrets: ArretCarte[]): void;
   /**
-   * Dessine le parcours à suivre : ce qui reste en orange, ce qui est fait en gris-bleu.
+   * Dessine le parcours à suivre : ce qui reste en bleu vif, ce qui est fait en gris-bleu.
    * `fait` va de 0 (rien) à 1 (tout). Passer null pour l'effacer.
    */
   montrerParcours(ligne: [number, number][] | null, fait?: number): void;
@@ -358,7 +385,7 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
   };
   const degrade = (fait: number): maplibregl.ExpressionSpecification => {
     const f = Math.max(0.0001, Math.min(0.9999, fait));
-    return ['step', ['line-progress'], FAIT, f, ORANGE];
+    return ['step', ['line-progress'], FAIT, f, TRAJET];
   };
   const dessinerParcours = () => {
     sourceDe('parcours')?.setData(parcours && parcours.ligne.length >= 2 ? enLigne(parcours.ligne) : rien);
@@ -391,10 +418,10 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
     carte.addLayer({ id: 'parcours-bord', type: 'line', source: 'parcours', layout: arrondi, paint: { 'line-color': BORD, 'line-width': bord } });
     carte.addLayer({ id: 'parcours', type: 'line', source: 'parcours', layout: arrondi, paint: { 'line-width': epaisseur, 'line-gradient': degrade(0) } });
     carte.addLayer({ id: 'trace-bord', type: 'line', source: 'trace', layout: arrondi, paint: { 'line-color': BORD, 'line-width': bord } });
-    carte.addLayer({ id: 'trace', type: 'line', source: 'trace', layout: arrondi, paint: { 'line-color': ORANGE, 'line-width': epaisseur } });
+    carte.addLayer({ id: 'trace', type: 'line', source: 'trace', layout: arrondi, paint: { 'line-color': TRAJET, 'line-width': epaisseur } });
     // Le bout de trait qui relie le dernier point enregistré au camion : le trait suit la flèche sans à-coup.
-    carte.addLayer({ id: 'queue', type: 'line', source: 'queue', layout: arrondi, paint: { 'line-color': ORANGE, 'line-width': epaisseur } });
-    // La flèche du prochain virage : blanche, par-dessus le trait orange.
+    carte.addLayer({ id: 'queue', type: 'line', source: 'queue', layout: arrondi, paint: { 'line-color': TRAJET, 'line-width': epaisseur } });
+    // La flèche du prochain virage : blanche, par-dessus le trait bleu.
     carte.addLayer({
       id: 'virage-bord',
       type: 'line',
@@ -488,15 +515,12 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
     dessinerVirage();
   });
 
-  // ── Le camion : une flèche blanche en relief, bordée d'orange, toujours face à celui qui regarde.
+  // ── Le camion, vu du dessus : cabine bleue, benne blanche, phares allumés vers l'avant.
+  // Il tourne avec la route mais reste face à celui qui regarde : couché sur la carte inclinée, il serait écrasé et illisible.
+  // Le rond bleu autour de lui le fait repérer de loin.
   const point = document.createElement('div');
   point.className = 'ma-position';
-  point.innerHTML =
-    '<svg viewBox="0 0 80 90" aria-hidden="true">' +
-    '<ellipse cx="40" cy="72" rx="28" ry="9" fill="#000" fill-opacity="0.35"/>' +
-    '<path d="M40 16 L66 70 L40 58 L14 70 Z" fill="#c75a00" stroke="#c75a00" stroke-width="6" stroke-linejoin="round"/>' +
-    '<path d="M40 8 L66 62 L40 50 L14 62 Z" fill="#fff" stroke="#ff8a1f" stroke-width="6" stroke-linejoin="round"/>' +
-    '</svg>';
+  point.innerHTML = DESSIN_CAMION;
   const marqueur = new maplibregl.Marker({ element: point, rotationAlignment: 'map', pitchAlignment: 'viewport' });
   let pose = false;
   /** La dernière position reçue du GPS. */

@@ -5,10 +5,10 @@
     nuit     #151b2b  le fond : un bleu nuit, pas un noir, pour rester doux à l'œil
     tableau  #1f2739  les panneaux posés sur le fond
     trait    #36435e  les bords et séparations
-    gilet    #ff8a1f  l'orange des gilets de collecte : le trajet, et le bouton qui lance
+    azur     #3ea6ff  un bleu vif : le trajet, le camion, et le bouton qui lance
     soleil   #ffc53d  le nom de la rue à prendre, dans la consigne
     plaque   #2156b8  le bleu émaillé des plaques de rue : la rue où l'on est
-    blanc    #f4f7fb  le texte, les flèches, le camion
+    blanc    #f4f7fb  le texte, les flèches
 
   Lettres
     Nunito, aux bouts ronds : très grasse pour les chiffres et les noms de rue, grasse pour le reste.
@@ -28,8 +28,8 @@
   --tranche: #0b101c;
   --texte: #f4f7fb;
   --discret: #a9b6cc;
-  --gilet: #ff8a1f;
-  --gilet-tranche: #c25a00;
+  --azur: #3ea6ff;
+  --azur-tranche: #1a69b8;
   --soleil: #ffc53d;
   --plaque: #2156b8;
   --ok: #3ddc84;
@@ -128,13 +128,13 @@ button:active:not(:disabled) {
 }
 
 button.principal {
-  background: var(--gilet);
-  box-shadow: 0 5px 0 var(--gilet-tranche);
-  color: #2b1400;
+  background: var(--azur);
+  box-shadow: 0 5px 0 var(--azur-tranche);
+  color: #04203f;
 }
 
 button.principal:active:not(:disabled) {
-  box-shadow: 0 2px 0 var(--gilet-tranche);
+  box-shadow: 0 2px 0 var(--azur-tranche);
 }
 
 button.arret {
@@ -174,8 +174,9 @@ button:focus-visible {
 
 /* Le camion : une flèche blanche en relief. */
 .ma-position {
-  width: 60px;
-  height: 68px;
+  width: 64px;
+  height: 132px;
+  pointer-events: none;
 }
 
 .ma-position svg {
@@ -824,7 +825,7 @@ li[data-etat='alerte'] .voyant::before {
 }
 
 #champ:focus {
-  border-color: var(--gilet);
+  border-color: var(--azur);
   outline: none;
 }
 

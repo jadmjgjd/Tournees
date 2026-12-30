@@ -37,7 +37,7 @@ Le conducteur a demandé un meilleur design et a envoyé une vidéo d'une appli 
 L'identité propre de l'appli (voir l'en-tête de `src/style.css`) :
 
 - la rue est écrite sur une **plaque de rue** bleue à filet blanc, comme dans la rue ;
-- le trajet est **orange gilet**, seule couleur vive de la carte ; le camion est une flèche blanche ;
+- le trajet est **bleu vif**, seule couleur vive de la carte ; le camion est un petit camion-benne vu du dessus (d'abord orange et flèche blanche, changés le 30/12 à la demande du conducteur) ;
 - lettres livrées avec l'appli pour marcher sans réseau ;
 - carte de nuit, rues claires, sans commerces ni pictos.
 
@@ -64,7 +64,7 @@ Le conducteur trouvait le premier habillage « trop basique ». Refait plus rond
 
 - **Le déplacement glisse.** Le GPS donne une position par seconde ; la flèche va de l'une à l'autre image par image (`src/carte/glisse.ts`), et la carte avec elle. Trente images par seconde, et plus rien n'est redessiné quand le camion est à l'arrêt, pour ménager la batterie. La flèche ne devine pas la suite : elle ne dépasse jamais la dernière position connue, donc ne recule jamais.
 - **En guidage, la flèche est posée sur la ligne** du parcours tant que le camion le suit (à moins de 25 m) : l'erreur du GPS ne la fait pas flotter à côté de la rue. Hors parcours, elle montre la position brute.
-- **En enregistrement**, le trait orange est relié à la flèche à chaque image.
+- **En enregistrement**, le trait du trajet est relié au camion à chaque image.
 - La phrase du conducteur était coupée (« le plus précis possible, mais sans… ») : à lui redemander.
 
 ### Dépannage pour la tournée du 31/12
@@ -144,8 +144,14 @@ Sa carte est celle d'Apple, réservée aux applis de l'App Store : on ne peut pa
 
 Déjà présents chez nous : reprise après fermeture, écran allumé, envoi du fichier, vitesse et distance. Pas repris : la pause (un arrêt du camion est déjà une information), les coordonnées chiffrées.
 
+### Camion et couleur (30/12)
+
+Demande : « un truc mieux que cette flèche », et du bleu plutôt que l'orange. La flèche est remplacée par un camion-benne vu du dessus (cabine bleue, benne blanche, trémie verte, phares allumés), dans un rond bleu. Il reste face à l'écran : couché sur la carte inclinée, il était écrasé et illisible. Le trajet et le bouton principal passent au bleu `#3ea6ff`, celui de l'icône de l'appli.
+
 ### Mise en ligne
 
-Le 30/12 au soir, les tâches GitHub Actions du compte restent en attente (« queued ») sans démarrer : le site n'est donc pas encore en ligne. Aucune erreur dans le projet. À revérifier.
+Le 30/12 au soir, les tâches GitHub Actions restent en attente (« queued ») sans démarrer : le site n'est donc pas encore en ligne. Cause : une panne chez GitHub, annoncée sur githubstatus.com (« Run start delays for Actions runners », en cours à 22 h 45, heure de Paris). Le dépôt est bien public et le fichier de mise en ligne est correct. Rien à corriger de notre côté : la tâche partira quand GitHub aura rattrapé son retard.
+
+Une page publiée dans Claude ne peut pas servir d'appli : elle n'a pas le droit de demander la position GPS (vérifié deux fois dans la liste de ce qu'une telle page peut faire : caméra, micro, mouvement, mais pas la position).
 
 ### Étapes 2 à 7 : pas commencées
