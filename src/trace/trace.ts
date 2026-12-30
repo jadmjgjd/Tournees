@@ -93,6 +93,8 @@ export class Enregistreur implements EtatEnregistreur {
   distance = 0;
   /** Positions ignorées parce que trop imprécises. */
   rejetees = 0;
+  /** Dernière vitesse connue (m/s) : celle du GPS, sinon celle déduite du déplacement. */
+  vitesse: number | null = null;
 
   private brut: Position | null = null;
   /** Dernières positions reçues, pour estimer la vitesse quand le GPS ne la donne pas. */
@@ -142,6 +144,7 @@ export class Enregistreur implements EtatEnregistreur {
       }
       if (cap === null && distance(precedent, pos) >= REGLAGES.pasDistance) cap = capVers(precedent, pos);
     }
+    this.vitesse = vitesse;
     this.brut = pos;
     this.recents.push(pos);
     if (this.recents.length > 8) this.recents.shift();

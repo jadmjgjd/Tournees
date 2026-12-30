@@ -5,6 +5,10 @@
 //    écran allumé, voix française.
 
 import { registerSW } from 'virtual:pwa-register';
+import '@fontsource/barlow/latin-500.css';
+import '@fontsource/barlow/latin-600.css';
+import '@fontsource/barlow-semi-condensed/latin-600.css';
+import '@fontsource/barlow-semi-condensed/latin-700.css';
 import './style.css';
 import { chargerCarte, infoServeur, telechargerCarte, type FicheCarte } from './carte/archive';
 import { creerCarte, type Carte } from './carte/carte';
@@ -56,6 +60,8 @@ const el = {
   rueDetail: $('rue-detail'),
   rueNom: $('rue-nom'),
   vues: $('vues'),
+  vitesse: $('vitesse'),
+  vitesseValeur: $('vitesse-valeur'),
   bPlus: $<HTMLButtonElement>('b-plus'),
   bMoins: $<HTMLButtonElement>('b-moins'),
   bTout: $<HTMLButtonElement>('b-tout'),
@@ -63,9 +69,11 @@ const el = {
   bRecentrer: $<HTMLButtonElement>('b-recentrer'),
   ficheArret: $('fiche-arret'),
   installer: $('installer'),
-  chrono: $('chrono'),
-  chronoTemps: $('chrono-temps'),
-  stats: $('stats'),
+  instruments: $('instruments'),
+  iDuree: $('i-duree'),
+  iDistance: $('i-distance'),
+  iArrets: $('i-arrets'),
+  iDemiTours: $('i-demi-tours'),
   bCarte: $<HTMLButtonElement>('b-carte'),
   bEssai: $<HTMLButtonElement>('b-essai'),
   bVoix: $<HTMLButtonElement>('b-voix'),
@@ -181,12 +189,13 @@ function brancherCarte(c: Carte): void {
   el.vues.hidden = false;
   el.bArrets.hidden = false;
   c.surSuivi((suit) => {
-    // « Recentrer » ne sert que s'il y a un camion à suivre.
+    // « Recentrer » ne sert que s'il y a un camion à suivre. Il prend alors la place de la plaque de rue.
     el.bRecentrer.hidden = suit || !enCours();
+    if (!suit) el.rue.hidden = true;
   });
   c.surArret((a) => {
     const secondes = Math.round((a.fin - a.debut) / 1000);
-    el.ficheArret.textContent = `Arrêt à ${heure(a.debut)} · ${secondes >= 90 ? `${Math.round(secondes / 60)} min` : `${secondes} s`}`;
+    el.ficheArret.textContent = `Arrêt à ${heure(a.debut)}, pendant ${secondes >= 90 ? `${Math.round(secondes / 60)} min` : `${secondes} s`}`;
     el.ficheArret.hidden = false;
     window.clearTimeout(minuterieArret);
     minuterieArret = window.setTimeout(() => {
@@ -234,8 +243,8 @@ async function afficherCarte(): Promise<boolean> {
     'c-carte',
     'ok',
     carteVueSansReseau
-      ? `Affichée sans réseau · ${mo(fiche.taille)} Mo sur le téléphone`
-      : `Enregistrée sur le téléphone · ${mo(fiche.taille)} Mo. Coupe le réseau et rouvre l'appli pour vérifier.`,
+      ? `Affichée sans réseau, depuis le téléphone (${mo(fiche.taille)} Mo).`
+      : `Enregistrée sur le téléphone (${mo(fiche.taille)} Mo). Coupe le réseau et rouvre l'appli pour vérifier.`,
   );
   el.bCarte.hidden = true;
   return true;
@@ -282,7 +291,7 @@ function dessinerTrace(): void {
   carte?.montrerTrace(ligne, (enregistreur ?? ficheTrace)?.arrets ?? []);
 }
 
-/** Le bandeau du haut : le nom de la rue où se trouve le camion, et son type en petit. */
+/** La plaque de rue, sous le camion : le nom de la rue où il se trouve, et son type en petit. */
 function majRue(): void {
   if (!carte || !carte.suit()) return;
   const r = suiviRue.maj(carte.rue());
@@ -305,8 +314,8 @@ async function preparerVoix(): Promise<void> {
     el.bVoix.disabled = true;
     return;
   }
-  const horsLigne = etatVoix.horsLigne === true ? 'marche sans réseau' : etatVoix.horsLigne === false ? 'a besoin du réseau' : 'réseau : inconnu';
-  voyant('c-voix', 'attente', `${etatVoix.nom} · ${horsLigne}. Touche « Dire la phrase ».`);
+  const horsLigne = etatVoix.horsLigne === true ? 'marche sans réseau' : etatVoix.horsLigne === false ? 'a besoin du réseau' : 'besoin du réseau inconnu';
+  voyant('c-voix', 'attente', `${etatVoix.nom}, ${horsLigne}. Touche « Dire la phrase ».`);
 }
 
 async function annoncer(texte: string): Promise<boolean> {
@@ -322,7 +331,7 @@ async function annoncer(texte: string): Promise<boolean> {
 
 function majVoix(ok: boolean): void {
   if (!etatVoix.disponible) return;
-  voyant('c-voix', ok ? 'ok' : 'ko', ok ? `${etatVoix.nom} · phrase dite.` : "La phrase n'a pas pu être dite.");
+  voyant('c-voix', ok ? 'ok' : 'ko', ok ? `${etatVoix.nom} : phrase dite.` : "La phrase n'a pas pu être dite.");
 }
 
 el.bVoix.addEventListener('click', async () => {
@@ -347,7 +356,7 @@ function chrono(ms: number): string {
 }
 
 function resumeTrace(distance: number, arrets: number, demiTours: number): string {
-  return `${distanceLisible(distance)} · ${pluriel(arrets, 'arrêt')} · ${pluriel(demiTours, 'demi-tour')}`;
+  return `${distanceLisible(distance)}, ${pluriel(arrets, 'arrêt')}, ${pluriel(demiTours, 'demi-tour')}`;
 }
 
 function contexte(): Contexte {
@@ -399,9 +408,18 @@ function majEcran(): void {
   else voyant('c-ecran', 'ok', essai.fin === null ? "L'écran reste allumé." : "L'écran est resté allumé tout du long.");
 }
 
+/** Le bandeau de chiffres : durée, distance, arrêts, demi-tours. */
+function majInstruments(dureeMs: number, distance: number, arrets: number, demiTours: number): void {
+  el.instruments.hidden = false;
+  el.iDuree.textContent = chrono(dureeMs);
+  el.iDistance.textContent = distanceLisible(distance);
+  el.iArrets.textContent = String(arrets);
+  el.iDemiTours.textContent = String(demiTours);
+}
+
 function majStats(): void {
-  if (!enregistreur) return;
-  el.stats.textContent = resumeTrace(enregistreur.distance, enregistreur.arrets.length + (enregistreur.aLArret ? 1 : 0), enregistreur.demiTours.length);
+  if (!enregistreur || !essai) return;
+  majInstruments(Date.now() - essai.debut, enregistreur.distance, enregistreur.arrets.length + (enregistreur.aLArret ? 1 : 0), enregistreur.demiTours.length);
 }
 
 function surPosition(p: Position): void {
@@ -411,15 +429,18 @@ function surPosition(p: Position): void {
   if (garde) ligne.push([garde.lon, garde.lat]);
   // Quand le GPS ne donne ni vitesse ni cap, on prend ceux que le tracker a déduits du déplacement.
   const dernierPoint = enregistreur.points[enregistreur.points.length - 1];
-  const complete: Position = { ...p, vitesse: p.vitesse ?? garde?.v ?? null, cap: p.cap ?? garde?.c ?? dernierPoint?.c ?? null };
+  const complete: Position = { ...p, vitesse: p.vitesse ?? enregistreur.vitesse, cap: p.cap ?? garde?.c ?? dernierPoint?.c ?? null };
   derniere = complete;
+  // Sous 2 km/h, le GPS tremble plus que le camion ne bouge : on affiche zéro.
+  const kmh = complete.vitesse === null ? null : complete.vitesse * 3.6;
+  el.vitesseValeur.textContent = kmh === null ? '–' : kmh < 2 ? '0' : String(Math.round(kmh));
   if (carte) {
     carte.verrouiller(roule());
     carte.montrerPosition(complete);
     majRue();
   }
   const n = essai.positions;
-  voyant('c-gps', 'ok', `Précision ± ${Math.round(p.precision)} m · ${n} position${n > 1 ? 's reçues' : ' reçue'}`);
+  voyant('c-gps', 'ok', `Précision ± ${Math.round(p.precision)} m, ${n} position${n > 1 ? 's reçues' : ' reçue'}.`);
   if (n === 1) void ecrire();
 }
 
@@ -427,7 +448,6 @@ function tic(): void {
   if (!essai || essai.fin !== null) return;
   const t = Date.now();
   const ecoule = t - essai.debut;
-  el.chronoTemps.textContent = chrono(ecoule);
   majStats();
   if (essai.dernierePosition !== null) {
     const age = Math.round((t - essai.dernierePosition) / 1000);
@@ -475,9 +495,8 @@ async function demarrer(reprise?: { essai: EtatEssai; fiche: FicheTrace }): Prom
   el.rapport.hidden = true;
   el.ficheArret.hidden = true;
   el.bCopier.disabled = true;
-  el.chrono.hidden = false;
-  el.stats.hidden = false;
-  el.chronoTemps.textContent = chrono(t - essai.debut);
+  el.vitesseValeur.textContent = '–';
+  el.vitesse.hidden = false;
   majStats();
   el.bEssai.textContent = "Arrêter l'enregistrement";
   el.bEssai.classList.replace('principal', 'arret');
@@ -510,8 +529,10 @@ async function arreter(): Promise<void> {
   await ecrire();
   await journal.clore(ficheTrace, t);
   carte?.verrouiller(false);
+  carte?.cacherCamion();
   document.body.classList.remove('en-route');
   el.rue.hidden = true;
+  el.vitesse.hidden = true;
   el.bRecentrer.hidden = true;
   dessinerTrace();
   montrerResultat('Enregistrement terminé. Tu peux envoyer la trace et copier le résultat technique.');
@@ -523,13 +544,8 @@ async function arreter(): Promise<void> {
 function montrerResultat(texte: string): void {
   if (!essai) return;
   const b = bilan(essai, Date.now());
-  el.chrono.hidden = false;
-  el.chronoTemps.textContent = chrono((essai.fin ?? Date.now()) - essai.debut);
   const resume = enregistreur ?? ficheTrace;
-  if (resume) {
-    el.stats.hidden = false;
-    el.stats.textContent = resumeTrace(resume.distance, resume.arrets.length, resume.demiTours.length);
-  }
+  majInstruments((essai.fin ?? Date.now()) - essai.debut, resume?.distance ?? 0, resume?.arrets.length ?? 0, resume?.demiTours.length ?? 0);
   el.bEssai.textContent = 'Enregistrer une tournée';
   el.bEssai.classList.replace('arret', 'principal');
   el.bCopier.disabled = false;
@@ -630,7 +646,7 @@ async function afficherTraces(): Promise<void> {
       titre.textContent = `${deux(d.getDate())}/${deux(d.getMonth() + 1)} à ${heure(f.debut)}`;
       const detail = document.createElement('span');
       detail.className = 'detail';
-      detail.textContent = `${dureeLisible((f.fin ?? f.majLe) - f.debut)} · ${resumeTrace(f.distance, f.arrets.length, f.demiTours.length)}`;
+      detail.textContent = `${dureeLisible((f.fin ?? f.majLe) - f.debut)}, ${resumeTrace(f.distance, f.arrets.length, f.demiTours.length)}`;
       texte.append(titre, detail);
       const boutons = document.createElement('div');
       boutons.className = 'paire';

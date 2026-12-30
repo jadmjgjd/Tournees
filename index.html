@@ -3,39 +3,53 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0a0d12" />
+    <meta name="theme-color" content="#0c1218" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Tournées" />
     <link rel="apple-touch-icon" href="icones/apple-touch-icon.png" />
     <link rel="icon" type="image/png" href="icones/icone-192.png" />
-    <title>Tournées · essai et enregistrement</title>
+    <title>Tournées</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
     <header>
       <div>
         <h1>Tournées</h1>
-        <p class="etape">Étape 1 · essai et enregistrement</p>
+        <p class="etape">Étape 1 : essai et enregistrement</p>
       </div>
       <span id="reseau" class="pastille">…</span>
     </header>
 
     <div id="carte" aria-label="Carte">
       <p id="carte-vide">La carte s'affichera ici.</p>
-      <div id="haut">
-        <div id="rue" hidden>
+
+      <button id="b-arrets" type="button" class="pilule" aria-pressed="true" hidden>Arrêts affichés</button>
+
+      <div id="vues" hidden>
+        <button id="b-plus" type="button" class="rond" aria-label="Voir de plus près">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        </button>
+        <button id="b-moins" type="button" class="rond" aria-label="Voir de plus loin">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
+        </button>
+        <button id="b-tout" type="button" class="rond" aria-label="Voir tout le trajet">Tout</button>
+      </div>
+
+      <div id="vitesse" hidden>
+        <strong id="vitesse-valeur">0</strong>
+        <span>km/h</span>
+      </div>
+
+      <!-- La rue où se trouve le camion, comme sur une plaque de rue. -->
+      <div id="rue" hidden>
+        <div class="plaque">
           <span id="rue-detail"></span>
           <strong id="rue-nom"></strong>
         </div>
-        <button id="b-arrets" type="button" aria-pressed="true" hidden>Arrêts affichés</button>
       </div>
-      <div id="vues" hidden>
-        <button id="b-plus" type="button" aria-label="Voir de plus près">+</button>
-        <button id="b-moins" type="button" aria-label="Voir de plus loin">−</button>
-        <button id="b-tout" type="button" aria-label="Voir tout le trajet">Tout</button>
-      </div>
+
       <button id="b-recentrer" type="button" hidden>Recentrer</button>
       <p id="fiche-arret" hidden></p>
     </div>
@@ -43,8 +57,24 @@
     <main>
       <p id="installer" class="encart" hidden></p>
 
-      <p id="chrono" hidden><span id="chrono-temps">00:00</span></p>
-      <p id="stats" hidden></p>
+      <dl id="instruments" hidden>
+        <div>
+          <dt>Durée</dt>
+          <dd id="i-duree">00:00</dd>
+        </div>
+        <div>
+          <dt>Distance</dt>
+          <dd id="i-distance">0 m</dd>
+        </div>
+        <div>
+          <dt>Arrêts</dt>
+          <dd id="i-arrets">0</dd>
+        </div>
+        <div>
+          <dt>Demi-tours</dt>
+          <dd id="i-demi-tours">0</dd>
+        </div>
+      </dl>
 
       <div class="boutons">
         <button id="b-carte" type="button" class="principal" hidden>Télécharger la carte</button>
@@ -60,19 +90,31 @@
       <ul id="controles">
         <li id="c-carte" data-etat="attente">
           <span class="voyant" aria-hidden="true"></span>
-          <div><strong><span class="long">Carte hors ligne</span><span class="court">Carte</span></strong><span class="detail">Vérification…</span></div>
+          <div>
+            <strong><span class="long">Carte hors ligne</span><span class="court">Carte</span></strong>
+            <span class="detail">Vérification…</span>
+          </div>
         </li>
         <li id="c-gps" data-etat="attente">
           <span class="voyant" aria-hidden="true"></span>
-          <div><strong><span class="long">Position GPS</span><span class="court">GPS</span></strong><span class="detail">Lance un enregistrement pour la tester.</span></div>
+          <div>
+            <strong><span class="long">Position GPS</span><span class="court">GPS</span></strong>
+            <span class="detail">Lance un enregistrement pour la tester.</span>
+          </div>
         </li>
         <li id="c-ecran" data-etat="attente">
           <span class="voyant" aria-hidden="true"></span>
-          <div><strong><span class="long">Écran allumé</span><span class="court">Écran</span></strong><span class="detail">Lance un enregistrement pour le tester.</span></div>
+          <div>
+            <strong><span class="long">Écran allumé</span><span class="court">Écran</span></strong>
+            <span class="detail">Lance un enregistrement pour le tester.</span>
+          </div>
         </li>
         <li id="c-voix" data-etat="attente">
           <span class="voyant" aria-hidden="true"></span>
-          <div><strong><span class="long">Voix française</span><span class="court">Voix</span></strong><span class="detail">Vérification…</span></div>
+          <div>
+            <strong><span class="long">Voix française</span><span class="court">Voix</span></strong>
+            <span class="detail">Vérification…</span>
+          </div>
         </li>
       </ul>
 
@@ -99,7 +141,7 @@
         <h2 id="confirmation-titre"></h2>
         <p id="confirmation-texte"></p>
         <button id="b-oui" type="button" class="principal"></button>
-        <button id="b-non" type="button">Annuler</button>
+        <button id="b-non" type="button"></button>
       </div>
     </div>
 

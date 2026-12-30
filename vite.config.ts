@@ -17,8 +17,8 @@ export default defineConfig({
         start_url: './',
         scope: './',
         display: 'standalone',
-        background_color: '#0a0d12',
-        theme_color: '#0a0d12',
+        background_color: '#0c1218',
+        theme_color: '#0c1218',
         icons: [
           { src: 'icones/icone-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icones/icone-512.png', sizes: '512x512', type: 'image/png' },
@@ -28,7 +28,7 @@ export default defineConfig({
       workbox: {
         // Tout le code et les polices de la carte sont gardés sur le téléphone.
         // Le fichier de carte lui-même est rangé à part par l'appli (voir src/carte/archive.ts).
-        globPatterns: ['**/*.{js,mjs,css,html,png,json,pbf,webmanifest}'],
+        globPatterns: ['**/*.{js,mjs,css,html,png,json,pbf,woff2,webmanifest}'],
         globIgnores: ['carte/**'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         navigateFallback: 'index.html',

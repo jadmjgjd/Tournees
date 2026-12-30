@@ -24,6 +24,25 @@ Le cahier des charges n'est pas dans ce dépôt public pour l'instant ; le condu
 - **Limitation de vitesse** dans un petit panneau en bas à droite : **pas encore fait**. La carte affichée ne contient pas cette donnée ; elle viendra avec les données de routes de l'étape 2 (champ `maxspeed` d'OpenStreetMap), là où elle est renseignée. Ne rien afficher quand elle manque.
 - **À faire ensuite, dans l'esprit de ces demandes** : mode « Suivre une trace » (guidage le long d'une tournée enregistrée, avec alerte si on s'en écarte), options sur les arrêts (collecte ou simple feu rouge, note sur un arrêt), prochaine rue annoncée dans le bandeau.
 
+### Habillage de l'écran GPS (30/12/2026, soir)
+
+Le conducteur a demandé un meilleur design et a envoyé une vidéo d'une appli de guidage connue comme référence. On en a repris les usages communs à tous les GPS, pas l'apparence :
+
+- carte **inclinée** de près (on voit loin devant), à plat dans les vues larges ;
+- **rue où l'on est** affichée sous le camion ; le haut de l'écran est gardé libre pour la **prochaine manœuvre** (flèche, distance, rue à prendre, puis la suivante), à faire avec le guidage ;
+- **vitesse** dans un cadran rond en bas à gauche ; la limitation ira en bas à droite quand la donnée sera là ;
+- boutons de carte **ronds**, « Recentrer » gros et central quand la carte ne suit plus le camion ;
+- **bandeau de chiffres** sous la carte : durée, distance, arrêts, demi-tours.
+
+L'identité propre de l'appli (voir l'en-tête de `src/style.css`) :
+
+- la rue est écrite sur une **plaque de rue** bleue à filet blanc, comme dans la rue ;
+- le trajet est **orange gilet**, seule couleur vive de la carte ; le camion est une flèche blanche ;
+- lettres Barlow Semi Condensed (étroites, pour que les longs noms de rue tiennent en gros), livrées avec l'appli pour marcher sans réseau ;
+- carte de nuit bleu-noir, rues claires, sans commerces ni pictos.
+
+À faire dans le même esprit quand le guidage existera : noms des prochaines rues posés le long du trajet, vue d'ensemble avec le reste à faire.
+
 ### Règle de sécurité retenue
 
 Au début d'un enregistrement, l'appli demande « Qui conduit ? ». Si c'est le conducteur lui-même, aucun bouton ni geste sur la carte ne répond au-dessus de 5 km/h. Si c'est un collègue, tout reste utilisable.

@@ -1,13 +1,37 @@
+/*
+  Tournées : un écran de bord pour un camion, à 5 h du matin.
+
+  Couleurs
+    nuit     #0c1218  le fond, presque noir, tiré vers le bleu pour ne pas éblouir
+    tableau  #141c25  les panneaux posés sur le fond
+    trait    #2a3746  les bords et séparations
+    plaque   #1b4b9b  le bleu émaillé des plaques de rue : la rue où l'on est
+    gilet    #ff7a1a  l'orange des gilets de collecte : le trajet, et le bouton qui enregistre
+    blanc    #f2f5f8  le texte, et la flèche du camion
+
+  Lettres
+    Barlow Semi Condensed  noms de rue, chiffres, boutons (étroite : les longs noms tiennent en gros)
+    Barlow                 le reste
+
+  Principes
+    Une seule chose vive sur la carte : le trajet. Une seule chose colorée autour : la plaque.
+    Tout ce qui se lit en roulant est gros et toujours au même endroit.
+    Les formes disent le rôle : rond = bouton de carte, plaque = rue, bandeau = chiffres.
+*/
+
 :root {
-  --fond: #0a0d12;
-  --panneau: #141b24;
-  --bord: #2a3644;
-  --texte: #f4f7fa;
-  --discret: #a9b8c7;
-  --ok: #3ddc84;
-  --ko: #ff6b6b;
-  --alerte: #ffb020;
-  --accent: #4da3ff;
+  --nuit: #0c1218;
+  --tableau: #141c25;
+  --trait: #2a3746;
+  --texte: #f2f5f8;
+  --discret: #9fadbb;
+  --plaque: #1b4b9b;
+  --gilet: #ff7a1a;
+  --ok: #46d483;
+  --alerte: #ffb627;
+  --ko: #ff5c4d;
+  --titre: 'Barlow Semi Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --texte-courant: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
   color-scheme: dark;
 }
 
@@ -19,9 +43,9 @@ html,
 body {
   margin: 0;
   height: 100%;
-  background: var(--fond);
+  background: var(--nuit);
   color: var(--texte);
-  font: 18px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font: 500 18px/1.4 var(--texte-courant);
   -webkit-text-size-adjust: 100%;
 }
 
@@ -32,33 +56,38 @@ body {
   padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
 }
 
+[hidden] {
+  display: none !important;
+}
+
+/* ── En-tête de l'accueil ── */
+
 header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 16px;
+  padding: 12px 16px 10px;
 }
 
 h1 {
   margin: 0;
-  font-size: 24px;
-  line-height: 1.1;
+  font: 700 30px/1 var(--titre);
+  letter-spacing: 0.01em;
 }
 
 .etape {
-  margin: 2px 0 0;
+  margin: 4px 0 0;
   color: var(--discret);
   font-size: 15px;
 }
 
 .pastille {
   flex: none;
-  padding: 6px 12px;
-  border: 2px solid var(--bord);
+  padding: 5px 12px;
+  border: 2px solid var(--trait);
   border-radius: 999px;
-  font-size: 15px;
-  font-weight: 600;
+  font: 600 15px/1.3 var(--titre);
   white-space: nowrap;
 }
 
@@ -72,13 +101,15 @@ h1 {
   color: var(--alerte);
 }
 
+/* ── La carte et ce qui se pose dessus ── */
+
 #carte {
   position: relative;
   flex: none;
-  height: 30dvh;
-  min-height: 190px;
-  background: #06080b;
-  border-block: 1px solid var(--bord);
+  height: 32dvh;
+  min-height: 200px;
+  background: #0f151c;
+  border-block: 1px solid var(--trait);
 }
 
 #carte-vide {
@@ -92,54 +123,126 @@ h1 {
   text-align: center;
 }
 
+/* Le camion : une flèche blanche, la chose la plus claire de la carte. */
 .ma-position {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border: 3px solid #fff;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 8px rgb(77 163 255 / 0.3);
+  width: 68px;
+  height: 68px;
 }
 
 .ma-position svg {
-  width: 20px;
-  height: 20px;
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
-/* ── Ce qui se pose sur la carte : le nom de la rue en haut, les vues à droite. ── */
+/* Boutons posés sur la carte : sombres, bordés, sans couleur. */
+.rond,
+.pilule {
+  min-height: 0;
+  border: 2px solid var(--trait);
+  background: rgb(12 18 24 / 0.92);
+  color: var(--texte);
+  font: 700 16px/1 var(--titre);
+}
 
-#haut {
+.rond {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.rond svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.pilule {
   position: absolute;
   z-index: 2;
-  top: 8px;
-  left: 8px;
-  right: 8px;
+  top: 10px;
+  left: 10px;
+  padding: 9px 14px;
+  border-radius: 999px;
+}
+
+.pilule[aria-pressed='false'] {
+  color: var(--discret);
+}
+
+#vues {
+  position: absolute;
+  z-index: 2;
+  right: 10px;
+  top: 50%;
   display: grid;
-  gap: 8px;
-  justify-items: start;
+  gap: 10px;
+  transform: translateY(-50%);
+}
+
+/* La vitesse du camion : un cadran rond, en bas à gauche. */
+#vitesse {
+  position: absolute;
+  z-index: 2;
+  left: 10px;
+  bottom: 12px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  width: 72px;
+  height: 72px;
+  border: 3px solid var(--trait);
+  border-radius: 50%;
+  background: rgb(12 18 24 / 0.94);
   pointer-events: none;
 }
 
-body.en-route #haut {
-  top: calc(8px + env(safe-area-inset-top));
+#vitesse strong {
+  font: 700 30px/0.95 var(--titre);
+  font-variant-numeric: tabular-nums;
 }
 
+#vitesse span {
+  color: var(--discret);
+  font: 600 12px/1.1 var(--titre);
+}
+
+/* La plaque de rue : bleu émaillé, filet blanc, lettres blanches. */
 #rue {
-  justify-self: stretch;
+  position: absolute;
+  z-index: 2;
+  left: 92px;
+  right: 92px;
+  bottom: 12px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.plaque {
   display: grid;
-  gap: 2px;
-  padding: 8px 14px 10px;
-  border: 2px solid var(--bord);
-  border-radius: 14px;
-  background: rgb(10 13 18 / 0.92);
+  gap: 1px;
+  max-width: 100%;
+  padding: 7px 16px 9px;
+  border: 3px solid var(--plaque);
+  border-radius: 7px;
+  background: var(--plaque);
+  box-shadow:
+    inset 0 0 0 2px #fff,
+    0 3px 10px rgb(0 0 0 / 0.55);
+  color: #fff;
+  text-align: center;
 }
 
 #rue-detail {
-  color: var(--discret);
-  font-size: 14px;
-  font-weight: 600;
+  font: 600 13px/1.2 var(--titre);
+  opacity: 0.85;
 }
 
 #rue-detail:empty {
@@ -147,172 +250,49 @@ body.en-route #haut {
 }
 
 #rue-nom {
-  font-size: 26px;
-  line-height: 1.15;
+  font: 700 23px/1.08 var(--titre);
+  letter-spacing: 0.005em;
   overflow-wrap: anywhere;
-}
-
-#vues {
-  position: absolute;
-  z-index: 2;
-  right: 8px;
-  top: 50%;
-  display: grid;
-  gap: 8px;
-  transform: translateY(-50%);
-}
-
-#carte button {
-  min-height: 0;
-  border: 2px solid var(--bord);
-  background: rgb(20 27 36 / 0.94);
-  color: var(--texte);
-}
-
-#vues button {
-  width: 46px;
-  height: 46px;
-  padding: 0;
-  font-size: 26px;
-  line-height: 1;
-}
-
-#vues #b-tout {
-  font-size: 14px;
-}
-
-body.en-route #vues button {
-  width: 56px;
-  height: 56px;
-  font-size: 30px;
-}
-
-body.en-route #vues #b-tout {
-  font-size: 16px;
-}
-
-#b-arrets {
-  padding: 8px 12px;
-  font-size: 15px;
-  pointer-events: auto;
-}
-
-#b-arrets[aria-pressed='false'] {
-  color: var(--discret);
 }
 
 #b-recentrer {
   position: absolute;
-  z-index: 2;
+  z-index: 3;
   left: 50%;
-  bottom: 12px;
-  padding: 12px 22px;
-  border-color: var(--accent) !important;
-  background: var(--accent) !important;
-  color: #04121f !important;
-  font-size: 18px;
+  bottom: 14px;
+  min-height: 56px;
+  padding: 12px 28px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--texte);
+  color: var(--nuit);
+  font: 700 20px/1 var(--titre);
+  box-shadow: 0 3px 12px rgb(0 0 0 / 0.6);
   transform: translateX(-50%);
 }
 
 #fiche-arret {
   position: absolute;
-  z-index: 2;
+  z-index: 3;
   left: 50%;
-  bottom: 70px;
+  top: 14px;
   margin: 0;
-  padding: 8px 14px;
-  border: 2px solid var(--alerte);
-  border-radius: 12px;
-  background: rgb(10 13 18 / 0.94);
-  font-size: 16px;
-  font-weight: 600;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--texte);
+  color: var(--nuit);
+  font: 700 17px/1.2 var(--titre);
   white-space: nowrap;
   transform: translateX(-50%);
   pointer-events: none;
 }
 
-.court {
-  display: none;
+/* La mention de la carte : un petit « i » en haut à droite. */
+.maplibregl-ctrl-top-right .maplibregl-ctrl {
+  margin: 10px 14px 0 0;
 }
 
-/* ── Pendant un enregistrement : la carte prend l'écran, le reste se fait petit. ── */
-
-body.en-route {
-  height: 100dvh;
-  overflow: hidden;
-}
-
-body.en-route header,
-body.en-route #installer,
-body.en-route .paire,
-body.en-route #b-carte,
-body.en-route #traces,
-body.en-route #rapport,
-body.en-route .long,
-body.en-route #controles .detail {
-  display: none;
-}
-
-body.en-route #carte {
-  flex: 1;
-  height: auto;
-  min-height: 0;
-}
-
-body.en-route main {
-  flex: none;
-  gap: 8px;
-  padding-top: 10px;
-}
-
-body.en-route #chrono {
-  order: 1;
-  font-size: 34px;
-}
-
-body.en-route #stats {
-  order: 2;
-  margin-top: 0;
-  font-size: 18px;
-}
-
-body.en-route #controles {
-  order: 3;
-  display: grid;
-  grid-template-columns: repeat(4, auto);
-  justify-content: space-between;
-  border: 0;
-  background: none;
-}
-
-body.en-route #controles li {
-  gap: 6px;
-  padding: 0;
-  border: 0;
-}
-
-body.en-route #controles strong {
-  font-size: 15px;
-}
-
-body.en-route .court {
-  display: inline;
-}
-
-body.en-route .voyant {
-  width: 22px;
-  height: 22px;
-  font-size: 14px;
-}
-
-body.en-route .boutons {
-  order: 4;
-}
-
-body.en-route #message {
-  order: 5;
-  font-size: 14px;
-}
+/* ── Le contenu sous la carte ── */
 
 main {
   flex: 1;
@@ -324,36 +304,125 @@ main {
 
 .encart {
   margin: 0;
-  padding: 12px 14px;
-  border: 2px solid var(--alerte);
-  border-radius: 12px;
-  color: var(--texte);
+  padding: 10px 14px;
+  border-left: 4px solid var(--alerte);
+  background: var(--tableau);
   font-size: 16px;
 }
 
+/* Les chiffres du trajet : un bandeau de quatre cases, chiffre en gros, mot dessous. */
+#instruments {
+  display: grid;
+  grid-template-columns: 1.25fr 1.15fr 0.8fr 1fr;
+  margin: 0;
+  border-block: 1px solid var(--trait);
+}
+
+#instruments div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  padding: 8px 4px 8px 12px;
+}
+
+#instruments div + div {
+  border-left: 1px solid var(--trait);
+}
+
+#instruments dt {
+  color: var(--discret);
+  font: 500 13px/1.2 var(--texte-courant);
+}
+
+#instruments dd {
+  margin: 0;
+  font: 700 27px/1 var(--titre);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.boutons {
+  display: grid;
+  gap: 10px;
+}
+
+.paire {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+button {
+  min-height: 64px;
+  padding: 12px 18px;
+  border: 2px solid var(--trait);
+  border-radius: 12px;
+  background: var(--tableau);
+  color: var(--texte);
+  font: 700 21px/1.1 var(--titre);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.paire button {
+  min-height: 54px;
+  padding: 8px 10px;
+  font-size: 18px;
+}
+
+button.principal {
+  border-color: var(--gilet);
+  background: var(--gilet);
+  color: #1a0d00;
+}
+
+button.arret {
+  border-color: var(--ko);
+  background: transparent;
+  color: var(--ko);
+}
+
+button:disabled {
+  opacity: 0.45;
+}
+
+button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+#message {
+  margin: 0;
+  color: var(--discret);
+  font-size: 16px;
+}
+
+#message:empty {
+  display: none;
+}
+
+/* Les quatre vérifications techniques. */
 #controles {
   list-style: none;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--bord);
-  border-radius: 14px;
-  background: var(--panneau);
+  border-block: 1px solid var(--trait);
 }
 
 #controles li {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 12px 14px;
+  padding: 11px 2px;
 }
 
 #controles li + li {
-  border-top: 1px solid var(--bord);
+  border-top: 1px solid var(--trait);
 }
 
 #controles strong {
   display: block;
-  font-size: 18px;
+  font: 600 19px/1.2 var(--titre);
 }
 
 .detail {
@@ -363,18 +432,21 @@ main {
   overflow-wrap: anywhere;
 }
 
+.court {
+  display: none;
+}
+
 /* Le voyant porte un signe en plus de la couleur, pour rester lisible sans distinguer les teintes. */
 .voyant {
   flex: none;
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
-  background: var(--bord);
-  color: #06080b;
-  font-size: 20px;
-  font-weight: 800;
+  background: var(--trait);
+  color: #06100a;
+  font: 700 18px/1 var(--titre);
 }
 
 .voyant::before {
@@ -409,26 +481,9 @@ li[data-etat='alerte'] .voyant::before {
   color: inherit;
 }
 
-#chrono {
-  margin: 0;
-  text-align: center;
-  font-size: 40px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-
-#stats {
-  margin: -6px 0 0;
-  color: var(--texte);
-  font-size: 20px;
-  font-weight: 600;
-  text-align: center;
-}
-
 #traces h2 {
   margin: 6px 0 4px;
-  font-size: 20px;
+  font: 700 22px/1.2 var(--titre);
 }
 
 .note {
@@ -449,88 +504,27 @@ li[data-etat='alerte'] .voyant::before {
   display: grid;
   gap: 10px;
   padding: 12px 14px;
-  border: 1px solid var(--bord);
-  border-radius: 14px;
-  background: var(--panneau);
+  border-left: 4px solid var(--gilet);
+  background: var(--tableau);
 }
 
 #liste-traces strong {
   display: block;
-  font-size: 18px;
-}
-
-.boutons {
-  display: grid;
-  gap: 10px;
-}
-
-.paire {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-
-.paire button {
-  min-height: 56px;
-  padding: 8px 10px;
-  font-size: 17px;
-}
-
-button {
-  min-height: 64px;
-  padding: 12px 18px;
-  border: 2px solid var(--bord);
-  border-radius: 14px;
-  background: var(--panneau);
-  color: var(--texte);
-  font: inherit;
-  font-size: 20px;
-  font-weight: 700;
-  touch-action: manipulation;
-}
-
-button.principal {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: #04121f;
-}
-
-button.arret {
-  border-color: var(--ko);
-  background: transparent;
-  color: var(--ko);
-}
-
-button:disabled {
-  opacity: 0.5;
-}
-
-button:focus-visible {
-  outline: 3px solid #fff;
-  outline-offset: 2px;
-}
-
-#message:empty {
-  display: none;
-}
-
-#message {
-  margin: 0;
-  color: var(--discret);
-  font-size: 16px;
-  text-align: center;
+  font: 700 20px/1.2 var(--titre);
 }
 
 #rapport {
   width: 100%;
   padding: 10px;
-  border: 1px solid var(--bord);
-  border-radius: 10px;
-  background: #06080b;
+  border: 1px solid var(--trait);
+  border-radius: 6px;
+  background: #080c11;
   color: var(--texte);
   font: 13px/1.4 ui-monospace, Menlo, monospace;
   resize: none;
 }
+
+/* ── Questions en plein écran ── */
 
 .voile {
   position: fixed;
@@ -539,36 +533,141 @@ button:focus-visible {
   display: grid;
   place-items: center;
   padding: 20px;
-  background: rgb(0 0 0 / 0.85);
-}
-
-.voile[hidden],
-[hidden] {
-  display: none !important;
+  background: rgb(4 7 10 / 0.88);
 }
 
 .carton {
   width: min(100%, 420px);
   padding: 22px;
-  border: 2px solid var(--bord);
-  border-radius: 18px;
-  background: var(--panneau);
-  text-align: center;
+  border: 2px solid var(--trait);
+  border-radius: 16px;
+  background: var(--tableau);
 }
 
 .carton h2 {
-  margin: 0 0 12px;
-  font-size: 26px;
+  margin: 0 0 10px;
+  font: 700 30px/1.1 var(--titre);
 }
 
 .carton p {
   margin: 0 0 10px;
-  font-size: 20px;
+  font-size: 19px;
+}
+
+.carton p:empty {
+  display: none;
 }
 
 .carton button {
   width: 100%;
   margin-top: 10px;
+}
+
+/* ── Pendant un enregistrement : la carte prend l'écran, le reste se fait petit ── */
+
+body.en-route {
+  height: 100dvh;
+  padding-top: 0;
+  overflow: hidden;
+}
+
+body.en-route header,
+body.en-route #installer,
+body.en-route .paire,
+body.en-route #b-carte,
+body.en-route #traces,
+body.en-route #rapport,
+body.en-route .long,
+body.en-route #controles .detail {
+  display: none;
+}
+
+body.en-route #carte {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  border-top: 0;
+}
+
+body.en-route .pilule {
+  top: calc(10px + env(safe-area-inset-top));
+}
+
+body.en-route .maplibregl-ctrl-top-right {
+  top: env(safe-area-inset-top);
+}
+
+body.en-route #fiche-arret {
+  top: calc(14px + env(safe-area-inset-top));
+}
+
+body.en-route .rond {
+  width: 58px;
+  height: 58px;
+  font-size: 17px;
+}
+
+body.en-route .rond svg {
+  width: 28px;
+  height: 28px;
+}
+
+body.en-route main {
+  flex: none;
+  gap: 10px;
+  padding-top: 0;
+}
+
+body.en-route #instruments {
+  order: 1;
+  margin-inline: -16px;
+  border-top: 0;
+}
+
+body.en-route #instruments div {
+  padding-left: 16px;
+}
+
+body.en-route #controles {
+  order: 2;
+  display: flex;
+  justify-content: space-between;
+  border: 0;
+}
+
+body.en-route #controles li {
+  gap: 6px;
+  padding: 0;
+  border: 0;
+}
+
+body.en-route #controles strong {
+  color: var(--discret);
+  font-size: 15px;
+}
+
+body.en-route .court {
+  display: inline;
+}
+
+body.en-route .voyant {
+  width: 20px;
+  height: 20px;
+  font-size: 13px;
+}
+
+body.en-route .boutons {
+  order: 3;
+}
+
+body.en-route #b-essai {
+  min-height: 56px;
+  font-size: 19px;
+}
+
+body.en-route #message {
+  order: 4;
+  font-size: 14px;
 }
 
 @media (min-width: 760px) {

@@ -93,11 +93,13 @@ await attendreEtat('c-gps', 'ok');
 resultat.ecranEnregistrement = await enRoute();
 await rouler(12, +1);
 resultat.rueEnRoulant = `${await texte('#rue-detail')} / ${await texte('#rue-nom')}`;
+resultat.vitesseEnRoulant = await texte('#vitesse');
 await page.click('#b-moins');
 resultat.boutonEnRoulant = await texte('#message');
 await capture('2-en-route.png');
 await attendre(9);
-resultat.pendantArret = await texte('#stats');
+resultat.pendantArret = await texte('#instruments');
+resultat.vitesseALArret = await texte('#vitesse');
 await page.click('#b-moins');
 await pause(900);
 await capture('3-a-l-arret-vue-plus-large.png');
@@ -111,7 +113,7 @@ lon += PAS * 0.4;
 await rouler(4, -1);
 await rouler(10, -1);
 resultat.retourAuto = (await texte('#b-recentrer')) === null;
-resultat.apresDemiTour = await texte('#stats');
+resultat.apresDemiTour = await texte('#instruments');
 
 // 3. L'appli se ferme en plein enregistrement, puis se rouvre.
 await pause(1000);
@@ -120,7 +122,7 @@ await page.reload({ waitUntil: 'load' });
 await page.waitForFunction(() => document.body.classList.contains('en-route'), { timeout: 15000 });
 resultat.repriseMessage = await texte('#message');
 await rouler(5, -1);
-resultat.apresReprise = await texte('#stats');
+resultat.apresReprise = await texte('#instruments');
 await capture('5-apres-reprise.png');
 
 // 4. Fin : à l'arrêt, on arrête et on regarde ce qui est gardé.
