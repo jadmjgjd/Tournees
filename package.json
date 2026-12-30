@@ -8,11 +8,11 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "verifier": "npm run build && python3 outils/ville-essai.py /tmp/ville-essai.pmtiles && node outils/essai-navigateur.mjs dist /tmp/ville-essai.pmtiles /tmp/captures"
+    "verifier": "npm run build && python3 outils/ville-essai.py /tmp/ville-essai.pmtiles /tmp/tournee-essai.json && node outils/essai-navigateur.mjs dist /tmp/ville-essai.pmtiles /tmp/tournee-essai.json /tmp/captures",
+    "video": "npm run build && python3 outils/ville-essai.py /tmp/ville-essai.pmtiles /tmp/tournee-essai.json && node outils/video-demo.mjs dist /tmp/ville-essai.pmtiles /tmp/tournee-essai.json /tmp/video /tmp/tournees-apercu.mp4"
   },
   "dependencies": {
-    "@fontsource/barlow": "^6.0.2",
-    "@fontsource/barlow-semi-condensed": "^6.0.2",
+    "@fontsource/nunito": "^6.0.2",
     "@protomaps/basemaps": "^5.7.2",
     "maplibre-gl": "^6.23.1",
     "pmtiles": "^4.5.0"

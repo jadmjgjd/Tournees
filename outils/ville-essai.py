@@ -1,10 +1,16 @@
-"""Fabrique une petite carte d'essai au format de la vraie carte (schéma Protomaps v4) :
-un quadrillage de rues nommées au centre de Grenoble, une rivière, le nom de la ville.
-Sert à vérifier l'affichage, les polices et le hors-ligne sans dépendre d'un téléchargement.
-Usage : python3 outils/ville-essai.py sortie.pmtiles
+"""Fabrique une petite ville d'essai au format de la vraie carte (schéma Protomaps v4), au centre de
+Grenoble : des rues qui serpentent un peu, deux grands axes, des immeubles, des parcs, une rivière.
+Fabrique aussi une tournée d'essai sur ces rues, au format des traces de l'appli.
+
+Sert à vérifier l'affichage, les polices, le hors-ligne et le guidage sans dépendre d'un téléchargement.
+Les noms de rues sont de vrais noms grenoblois, mais le plan est inventé.
+
+Usage : python3 outils/ville-essai.py carte.pmtiles [trace.json]
 """
 import gzip
+import json
 import math
+import random
 import sys
 
 import mapbox_vector_tile
@@ -12,83 +18,176 @@ from pmtiles.tile import Compression, TileType, zxy_to_tileid
 from pmtiles.writer import Writer
 from shapely.geometry import LineString, Point, Polygon, box
 
-OUEST, SUD, EST, NORD = 5.700, 45.170, 5.750, 45.205
 CENTRE = (5.7245, 45.1885)
+M_LAT = 111195.0
+M_LON = M_LAT * math.cos(math.radians(CENTRE[1]))
+PAS = 130.0  # mètres entre deux rues
+N = 9  # rues dans chaque sens
+DEMI = PAS * (N + 1) / 2
 ZOOM_MAX = 15
 ETENDUE = 4096
 MARGE = 64
 
-NOMS_EO = ["Rue Ampère", "Rue Nicolas Chorier", "Cours Berriat", "Rue d'Alembert", "Rue Abbé Grégoire",
-           "Rue Marx Dormoy", "Rue Anatole France", "Rue de Stalingrad", "Rue Général Mangin", "Rue des Alliés"]
-NOMS_NS = ["Rue Pierre Semard", "Cours Jean Jaurès", "Rue de Turenne", "Rue Lesdiguières", "Boulevard Gambetta",
-           "Rue Thiers", "Rue Lakanal", "Rue Condorcet", "Rue du Drac", "Rue Diderot"]
+NOMS_EO = ["Rue Ampère", "Rue Nicolas Chorier", "Rue d'Alembert", "Cours Berriat", "Rue Abbé Grégoire",
+           "Rue Marx Dormoy", "Rue Anatole France", "Rue de Stalingrad", "Rue Général Mangin"]
+NOMS_NS = ["Rue Pierre Semard", "Rue de Turenne", "Rue Lesdiguières", "Cours Jean Jaurès", "Rue Thiers",
+           "Rue Lakanal", "Rue Condorcet", "Rue du Drac", "Rue Diderot"]
+GRANDS = {"Cours Berriat", "Cours Jean Jaurès"}
 
 
-def mercator(lon, lat):
-    x = (lon + 180.0) / 360.0
-    y = (1.0 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2.0
-    return x, y
+def vers_geo(x, y):
+    """Mètres autour du centre (x vers l'est, y vers le nord) -> (lon, lat)."""
+    return CENTRE[0] + x / M_LON, CENTRE[1] + y / M_LAT
+
+
+def y_rue_eo(i, x):
+    """Ordonnée de la rue est-ouest numéro i (1..N) à l'abscisse x : elle ondule doucement."""
+    ampleur = 5 if NOMS_EO[i - 1] in GRANDS else 14
+    return -DEMI + i * PAS + ampleur * math.sin(x / 95.0 + i * 1.7)
+
+
+def x_rue_ns(j, y):
+    ampleur = 5 if NOMS_NS[j - 1] in GRANDS else 14
+    return -DEMI + j * PAS + ampleur * math.sin(y / 110.0 + j * 2.3)
+
+
+def croisement(i, j):
+    """Point où la rue est-ouest i croise la rue nord-sud j."""
+    x, y = -DEMI + j * PAS, -DEMI + i * PAS
+    for _ in range(30):
+        y = y_rue_eo(i, x)
+        x = x_rue_ns(j, y)
+    return x, y_rue_eo(i, x)
+
+
+def ligne_eo(i, x0, x1, pas=10.0):
+    n = max(1, int(abs(x1 - x0) / pas))
+    return [(x0 + (x1 - x0) * k / n, y_rue_eo(i, x0 + (x1 - x0) * k / n)) for k in range(n + 1)]
+
+
+def ligne_ns(j, y0, y1, pas=10.0):
+    n = max(1, int(abs(y1 - y0) / pas))
+    return [(x_rue_ns(j, y0 + (y1 - y0) * k / n), y0 + (y1 - y0) * k / n) for k in range(n + 1)]
 
 
 def rues():
+    bout = DEMI - PAS * 0.45
     resultat = []
-    pas_lat = (NORD - SUD) / (len(NOMS_EO) + 1)
-    pas_lon = (EST - OUEST) / (len(NOMS_NS) + 1)
     for i, nom in enumerate(NOMS_EO, start=1):
-        lat = SUD + i * pas_lat
-        majeure = "Cours" in nom or "Boulevard" in nom
-        resultat.append((nom, majeure, [(OUEST + pas_lon / 2, lat), (EST - pas_lon / 2, lat)]))
+        resultat.append((nom, nom in GRANDS, ligne_eo(i, -bout, bout)))
     for j, nom in enumerate(NOMS_NS, start=1):
-        lon = OUEST + j * pas_lon
-        majeure = "Cours" in nom or "Boulevard" in nom
-        resultat.append((nom, majeure, [(lon, SUD + pas_lat / 2), (lon, NORD - pas_lat / 2)]))
+        resultat.append((nom, nom in GRANDS, ligne_ns(j, -bout, bout)))
     return resultat
+
+
+def immeubles():
+    """Quelques rectangles par pâté de maisons, en retrait des rues."""
+    hasard = random.Random(7)
+    formes = []
+    for i in range(1, N):
+        for j in range(1, N):
+            if (i, j) in PARCS:
+                continue
+            x0, y0 = croisement(i, j)
+            x1, y1 = croisement(i + 1, j + 1)
+            retrait = 22
+            for _ in range(hasard.randint(3, 5)):
+                largeur, hauteur = hasard.uniform(18, 42), hasard.uniform(14, 34)
+                cx = hasard.uniform(x0 + retrait + largeur / 2, x1 - retrait - largeur / 2)
+                cy = hasard.uniform(y0 + retrait + hauteur / 2, y1 - retrait - hauteur / 2)
+                formes.append([(cx - largeur / 2, cy - hauteur / 2), (cx + largeur / 2, cy - hauteur / 2),
+                               (cx + largeur / 2, cy + hauteur / 2), (cx - largeur / 2, cy + hauteur / 2)])
+    return formes
+
+
+PARCS = {(2, 6), (6, 2), (6, 3)}
+
+
+def parcs():
+    formes = []
+    for i, j in PARCS:
+        x0, y0 = croisement(i, j)
+        x1, y1 = croisement(i + 1, j + 1)
+        r = 14
+        formes.append([(x0 + r, y0 + r), (x1 - r, y0 + r), (x1 - r, y1 - r), (x0 + r, y1 - r)])
+    return formes
+
+
+def riviere():
+    haut = DEMI + 40
+    sud = [(x, haut + 25 * math.sin(x / 180.0)) for x in range(int(-DEMI - 400), int(DEMI + 401), 40)]
+    nord = [(x, y + 70) for x, y in reversed(sud)]
+    return sud + nord
+
+
+# ───────── La carte ─────────
+
+def mercator(lon, lat):
+    return (lon + 180.0) / 360.0, (1.0 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2.0
 
 
 def vers_tuile(points, z, tx, ty):
     n = 2 ** z
-    return [((mx * n - tx) * ETENDUE, (my * n - ty) * ETENDUE) for mx, my in (mercator(lon, lat) for lon, lat in points)]
+    sortie = []
+    for x, y in points:
+        mx, my = mercator(*vers_geo(x, y))
+        sortie.append(((mx * n - tx) * ETENDUE, (my * n - ty) * ETENDUE))
+    return sortie
 
 
-def tuile(z, tx, ty):
+def tuile(z, tx, ty, donnees):
     cadre = box(-MARGE, -MARGE, ETENDUE + MARGE, ETENDUE + MARGE)
-    couches = []
+    couches = [{"name": "earth", "features": [{"geometry": box(0, 0, ETENDUE, ETENDUE), "properties": {"kind": "earth"}}]}]
 
-    couches.append({"name": "earth", "features": [{"geometry": box(0, 0, ETENDUE, ETENDUE), "properties": {"kind": "earth"}}]})
+    def decoupe(forme):
+        g = forme.intersection(cadre)
+        return None if g.is_empty else g
 
-    riviere = Polygon(vers_tuile([(OUEST - 0.02, NORD + 0.002), (EST + 0.02, NORD + 0.006), (EST + 0.02, NORD + 0.008), (OUEST - 0.02, NORD + 0.004)], z, tx, ty)).intersection(cadre)
-    if not riviere.is_empty:
-        couches.append({"name": "water", "features": [{"geometry": riviere, "properties": {"kind": "water"}}]})
+    eau = decoupe(Polygon(vers_tuile(donnees["riviere"], z, tx, ty)))
+    if eau is not None:
+        couches.append({"name": "water", "features": [{"geometry": eau, "properties": {"kind": "water"}}]})
+
+    verts = [g for g in (decoupe(Polygon(vers_tuile(p, z, tx, ty))) for p in donnees["parcs"]) if g is not None]
+    if verts and z >= 11:
+        couches.append({"name": "landuse", "features": [{"geometry": g, "properties": {"kind": "park"}} for g in verts]})
+
+    if z >= 14:
+        batis = [g for g in (decoupe(Polygon(vers_tuile(p, z, tx, ty))) for p in donnees["immeubles"]) if g is not None]
+        if batis:
+            couches.append({"name": "buildings", "features": [{"geometry": g, "properties": {"kind": "building"}} for g in batis]})
 
     traits = []
     if z >= 11:
-        for nom, majeure, points in rues():
-            if not majeure and z < 13:
+        for nom, grande, points in donnees["rues"]:
+            if not grande and z < 13:
                 continue
-            ligne = LineString(vers_tuile(points, z, tx, ty)).intersection(cadre)
-            if ligne.is_empty:
+            ligne = decoupe(LineString(vers_tuile(points, z, tx, ty)))
+            if ligne is None:
                 continue
             traits.append({"geometry": ligne, "properties": {
-                "kind": "major_road" if majeure else "minor_road",
-                "kind_detail": "primary" if majeure else "residential",
-                "name": nom, "min_zoom": 11 if majeure else 13}})
+                "kind": "major_road" if grande else "minor_road",
+                "kind_detail": "primary" if grande else "residential",
+                "name": nom, "min_zoom": 11 if grande else 13}})
     if traits:
         couches.append({"name": "roads", "features": traits})
 
-    ville = Point(vers_tuile([CENTRE], z, tx, ty)[0])
-    if cadre.contains(ville) and 0 <= ville.x < ETENDUE and 0 <= ville.y < ETENDUE:
+    ville = Point(vers_tuile([(0, 0)], z, tx, ty)[0])
+    if 0 <= ville.x < ETENDUE and 0 <= ville.y < ETENDUE:
         couches.append({"name": "places", "features": [{"geometry": ville, "properties": {
             "kind": "locality", "kind_detail": "city", "name": "Grenoble", "min_zoom": 5, "population": 158000, "population_rank": 9}}]})
 
     return gzip.compress(mapbox_vector_tile.encode(couches, default_options={"y_coord_down": True, "extents": ETENDUE}))
 
 
-def main(sortie):
+def ecrire_carte(sortie):
+    donnees = {"rues": rues(), "immeubles": immeubles(), "parcs": parcs(), "riviere": riviere()}
+    ouest, sud = vers_geo(-DEMI - 150, -DEMI - 150)
+    est, nord = vers_geo(DEMI + 150, DEMI + 200)
     tuiles = []
     for z in range(0, ZOOM_MAX + 1):
         n = 2 ** z
-        x0, y1 = mercator(OUEST, SUD)
-        x1, y0 = mercator(EST, NORD + 0.008)
+        x0, y1 = mercator(ouest, sud)
+        x1, y0 = mercator(est, nord)
         for tx in range(int(x0 * n), int(x1 * n) + 1):
             for ty in range(int(y0 * n), int(y1 * n) + 1):
                 tuiles.append((zxy_to_tileid(z, tx, ty), z, tx, ty))
@@ -97,16 +196,92 @@ def main(sortie):
     with open(sortie, "wb") as fichier:
         ecrivain = Writer(fichier)
         for identifiant, z, tx, ty in tuiles:
-            ecrivain.write_tile(identifiant, tuile(z, tx, ty))
+            ecrivain.write_tile(identifiant, tuile(z, tx, ty, donnees))
         ecrivain.finalize(
             {"tile_type": TileType.MVT, "tile_compression": Compression.GZIP, "min_zoom": 0, "max_zoom": ZOOM_MAX,
-             "min_lon_e7": e7(OUEST), "min_lat_e7": e7(SUD), "max_lon_e7": e7(EST), "max_lat_e7": e7(NORD),
+             "min_lon_e7": e7(ouest), "min_lat_e7": e7(sud), "max_lon_e7": e7(est), "max_lat_e7": e7(nord),
              "center_zoom": 14, "center_lon_e7": e7(CENTRE[0]), "center_lat_e7": e7(CENTRE[1])},
             {"name": "Ville d'essai", "attribution": "Carte d'essai fabriquée", "vector_layers": [
-                {"id": c, "fields": {}} for c in ("earth", "water", "roads", "places")]},
+                {"id": c, "fields": {}} for c in ("earth", "water", "landuse", "buildings", "roads", "places")]},
         )
     print(f"{len(tuiles)} tuiles écrites dans {sortie}")
 
 
+# ───────── La tournée d'essai ─────────
+
+def tournee():
+    """Le chemin d'une tournée : une suite de (nom de rue, points en mètres)."""
+    def eo(i, ja, jb):
+        return NOMS_EO[i - 1], ligne_eo(i, croisement(i, ja)[0], croisement(i, jb)[0], 4.0)
+
+    def ns(j, ia, ib):
+        return NOMS_NS[j - 1], ligne_ns(j, croisement(ia, j)[1], croisement(ib, j)[1], 4.0)
+
+    return [
+        eo(4, 2, 5),   # Cours Berriat vers l'est
+        ns(5, 4, 2),   # à droite, Rue Thiers vers le sud
+        eo(2, 5, 7),   # à gauche, Rue Nicolas Chorier vers l'est
+        ns(7, 2, 5),   # à gauche, Rue Condorcet vers le nord
+        eo(5, 7, 6),   # à gauche, Rue Abbé Grégoire vers l'ouest
+        eo(5, 6, 8),   # demi-tour, la même rue vers l'est
+        ns(8, 5, 7),   # à gauche, Rue du Drac vers le nord
+    ]
+
+
+def ecrire_trace(sortie):
+    hasard = random.Random(11)
+    points, arrets, noms, demi_tours = [], [], [], []
+    t = 0.0
+    depuis_arret = 0.0
+    precedent = None
+    troncons = tournee()
+    for k, (nom, ligne) in enumerate(troncons):
+        # La rue n'est notée qu'un peu après le virage, comme le fait l'appli.
+        noms.append({"s": round(t + (2.0 if k else 0.0), 1), "nom": nom})
+        if k and troncons[k - 1][0] == nom:
+            x, y = ligne[0]
+            lon, lat = vers_geo(x, y)
+            demi_tours.append({"s": round(t, 1), "lat": round(lat, 6), "lon": round(lon, 6)})
+        longueur = sum(math.dist(ligne[n], ligne[n + 1]) for n in range(len(ligne) - 1))
+        fait = 0.0
+        for n, (x, y) in enumerate(ligne):
+            if n:
+                pas = math.dist(ligne[n - 1], (x, y))
+                fait += pas
+                # On ralentit près des virages, on roule à 30 km/h au milieu.
+                vitesse = 3.5 if min(fait, longueur - fait) < 22 else 8.0
+                t += pas / vitesse
+                depuis_arret += pas
+            else:
+                vitesse = 3.5
+            lon, lat = vers_geo(x, y)
+            cap = None
+            if precedent is not None and (x, y) != precedent:
+                cap = round(math.degrees(math.atan2(x - precedent[0], y - precedent[1])) % 360)
+            points.append([round(t, 1), round(lat, 6), round(lon, 6), 5, vitesse, cap])
+            precedent = (x, y)
+            # Un arrêt de collecte tous les 55 à 85 m, loin des carrefours.
+            if depuis_arret > hasard.uniform(55, 85) and 30 < fait < longueur - 30:
+                duree = hasard.uniform(6, 12)
+                arrets.append({"debutS": round(t, 1), "finS": round(t + duree, 1), "lat": round(lat, 6), "lon": round(lon, 6)})
+                t += duree
+                points.append([round(t, 1), round(lat, 6), round(lon, 6), 5, 0, None])
+                depuis_arret = 0.0
+    distance = 0.0
+    for a, b in zip(points, points[1:]):
+        distance += math.hypot((b[2] - a[2]) * M_LON, (b[1] - a[1]) * M_LAT)
+    trace = {
+        "format": "tournees-trace", "version": 1, "debut": "2026-12-31T04:00:00.000Z",
+        "dureeS": round(t, 1), "distanceM": round(distance), "conducteur": "collegue",
+        "colonnes": ["s", "lat", "lon", "precisionM", "vitesseMs", "cap"],
+        "points": points, "arrets": arrets, "demiTours": demi_tours, "rues": noms,
+    }
+    with open(sortie, "w", encoding="utf-8") as fichier:
+        json.dump(trace, fichier, ensure_ascii=False)
+    print(f"Tournée d'essai : {round(distance)} m, {round(t / 60)} min, {len(arrets)} arrêts, {len(points)} points, dans {sortie}")
+
+
 if __name__ == "__main__":
-    main(sys.argv[1])
+    ecrire_carte(sys.argv[1])
+    if len(sys.argv) > 2:
+        ecrire_trace(sys.argv[2])

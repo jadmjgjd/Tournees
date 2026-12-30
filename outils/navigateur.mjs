@@ -1,0 +1,81 @@
+// Ce qu'il faut pour ouvrir l'appli dans un vrai navigateur (Chrome sans écran) :
+// un petit serveur qui sert le site dans un sous-dossier, comme GitHub Pages, et une page de la taille d'un téléphone.
+import { createServer } from 'node:http';
+import { readFile, mkdir, cp, rm } from 'node:fs/promises';
+import { extname, join, normalize } from 'node:path';
+import puppeteer from 'puppeteer-core';
+
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.pbf': 'application/x-protobuf', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.pmtiles': 'application/octet-stream' };
+
+export const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Les mêmes rues que dans outils/ville-essai.py : de quoi faire rouler un camion dessus. */
+const CENTRE = { lon: 5.7245, lat: 45.1885 };
+const M_LAT = 111195;
+const M_LON = M_LAT * Math.cos((CENTRE.lat * Math.PI) / 180);
+const PAS = 130;
+const DEMI = (PAS * 10) / 2;
+/** Point de la rue est-ouest numéro i (4 = Cours Berriat), à x mètres à l'est du centre. */
+export function surRueEstOuest(i, x) {
+  const ampleur = i === 4 ? 5 : 14;
+  const y = -DEMI + i * PAS + ampleur * Math.sin(x / 95 + i * 1.7);
+  return { latitude: CENTRE.lat + y / M_LAT, longitude: CENTRE.lon + x / M_LON };
+}
+
+export async function ouvrir({ site, carte, port = 4179, largeur = 390, hauteur = 844, nettete = 2 }) {
+  const racine = `/tmp/site-essai-${port}`;
+  await rm(racine, { recursive: true, force: true });
+  await cp(site, join(racine, 'tournees'), { recursive: true });
+  await mkdir(join(racine, 'tournees', 'carte'), { recursive: true });
+  await cp(carte, join(racine, 'tournees', 'carte', 'grenoble.pmtiles'));
+
+  const serveur = createServer(async (req, res) => {
+    try {
+      let chemin = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+      if (chemin.endsWith('/')) chemin += 'index.html';
+      const fichier = normalize(join(racine, chemin));
+      if (!fichier.startsWith(racine)) throw new Error('hors site');
+      const corps = await readFile(fichier);
+      res.writeHead(200, { 'content-type': types[extname(fichier)] ?? 'application/octet-stream', 'content-length': corps.byteLength, etag: '"essai"' });
+      res.end(req.method === 'HEAD' ? undefined : corps);
+    } catch {
+      res.writeHead(404).end();
+    }
+  });
+  await new Promise((r) => serveur.listen(port, '127.0.0.1', r));
+  const origine = `http://localhost:${port}`;
+
+  const navigateur = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'] });
+  await navigateur.defaultBrowserContext().overridePermissions(origine, ['geolocation', 'clipboard-read', 'clipboard-write']);
+  const page = await navigateur.newPage();
+  const cdp = await navigateur.target().createCDPSession();
+  await cdp.send('Browser.grantPermissions', { origin: origine, permissions: ['geolocation', 'wakeLockScreen', 'clipboardReadWrite', 'clipboardSanitizedWrite'] }).catch(() => undefined);
+  await page.setViewport({ width: largeur, height: hauteur, deviceScaleFactor: nettete, isMobile: true, hasTouch: true });
+
+  const erreurs = [];
+  page.on('console', (m) => { if (m.type() === 'error') erreurs.push(m.text()); });
+  page.on('pageerror', (e) => erreurs.push(`exception: ${e.message}`));
+  page.on('requestfailed', (r) => erreurs.push(`requête ratée: ${r.url()}`));
+
+  // Le GPS simulé donne aussi la vitesse et le cap, comme celui d'un téléphone.
+  const emulation = await page.createCDPSession();
+  const gps = (point, vitesse = 0, cap = null) =>
+    emulation.send('Emulation.setGeolocationOverride', { latitude: point.latitude, longitude: point.longitude, accuracy: 5, speed: vitesse, ...(cap === null ? {} : { heading: cap }) });
+
+  const texte = (sel) => page.$eval(sel, (e) => (e.hidden || e.closest('[hidden]') ? null : e.textContent.trim().replace(/\s+/g, ' ')));
+  return {
+    page,
+    gps,
+    /** À appeler avant de couper le réseau : tant que le GPS simulé est branché, Chrome ne garde pas la coupure après un rechargement. */
+    debrancherGps: () => emulation.detach(),
+    erreurs,
+    adresse: `${origine}/tournees/`,
+    texte,
+    detail: (id) => page.$eval(`#${id}`, (li) => `${li.dataset.etat} | ${li.querySelector('.detail').textContent}`),
+    attendreEtat: (id, etat, ms = 30000) => page.waitForFunction((i, e) => document.getElementById(i).dataset.etat === e, { timeout: ms }, id, etat),
+    fermer: async () => {
+      await navigateur.close();
+      serveur.close();
+    },
+  };
+}

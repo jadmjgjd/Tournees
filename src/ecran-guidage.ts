@@ -1,0 +1,248 @@
+// L'écran de guidage : refaire une tournée enregistrée, avec en haut la prochaine consigne
+// (flèche, distance, rue à prendre) et celle d'après.
+
+import type { Carte } from './carte/carte';
+import { SuiviRue } from './carte/rue';
+import { Guidage, type EtatGuidage } from './guidage/guidage';
+import { construireParcours, distanceAnnoncee, phraseManoeuvre, positionA, type Manoeuvre, type Parcours } from './guidage/parcours';
+import { PositionRejouee } from './guidage/rejeu';
+import type { ServiceEcran } from './services/ecran';
+import type { Position, ServicePosition } from './services/position';
+import type { ServiceVoix } from './services/voix';
+import type { FicheTrace, JournalTraces } from './trace/journal';
+import { distanceLisible } from './trace/trace';
+import { demander, dire, el, fleche, heure, majInstruments, majPlaque, majVitesse } from './ui';
+
+/** Au-dessus de 5 km/h, celui qui conduit ne peut rien toucher. */
+const VITESSE_MAX_BOUTONS = 1.4;
+/** La voix annonce un virage à ces distances (m), une fois chacune. */
+const ANNONCES = [200, 40];
+/** Un essai sans rouler dure environ trois minutes, quelle que soit la longueur de la tournée. */
+const DUREE_ESSAI_S = 180;
+
+export interface Dependances {
+  carte: () => Carte | null;
+  voix: ServiceVoix;
+  ecran: ServiceEcran;
+  journal: JournalTraces;
+  position: ServicePosition;
+  /** Appelé quand on quitte le guidage, pour que l'accueil se remette en place. */
+  surFin: () => void | Promise<void>;
+}
+
+interface GuidageActif {
+  parcours: Parcours;
+  ligne: [number, number][];
+  guidage: Guidage;
+  source: ServicePosition;
+  essai: boolean;
+  derniere: Position | null;
+  etat: EtatGuidage | null;
+  /** Pour chaque virage (repéré par sa distance), les annonces déjà dites. */
+  dites: Map<number, Set<number>>;
+  virageMontre: number | null;
+  dep: Dependances;
+}
+
+let actif: GuidageActif | null = null;
+const suiviRue = new SuiviRue();
+
+export const guidageEnCours = () => actif !== null;
+
+/** Vrai quand le conducteur roule : aucun bouton ne doit répondre. */
+export function guidageRoule(): boolean {
+  const d = actif?.derniere;
+  return !!actif && !actif.essai && !!d && Date.now() - d.horodatage < 5000 && (d.vitesse ?? 0) > VITESSE_MAX_BOUTONS;
+}
+
+/** Les quelques mètres de parcours autour d'un virage, pour y poser la flèche blanche. */
+function ligneDuVirage(p: Parcours, m: Manoeuvre): [number, number][] {
+  const points: [number, number][] = [];
+  for (let d = m.d - 22; d <= m.d + 20; d += 3) {
+    const q = positionA(p.points, d);
+    points.push([q.lon, q.lat]);
+  }
+  return points;
+}
+
+function afficherConsigne(a: GuidageActif, e: EtatGuidage): void {
+  const c = el.consigne;
+  c.hidden = false;
+  el.consigneFleche.style.transform = '';
+  el.consigneSuite.hidden = true;
+
+  if (e.termine) {
+    c.dataset.etat = 'fini';
+    el.consigneFleche.innerHTML = fleche('fini');
+    el.consigneDistance.textContent = 'Tournée terminée';
+    el.consigneRue.textContent = e.saute > 50 ? `${distanceLisible(e.saute)} n'ont pas été faits.` : 'Tout le parcours est fait.';
+    return;
+  }
+  if (e.avantDepart || e.horsParcours) {
+    // Une flèche qui tourne comme une boussole : elle montre où est le parcours par rapport au camion.
+    const cap = a.derniere?.cap ?? 0;
+    const angle = e.retour ? e.retour.cap - cap : 0;
+    c.dataset.etat = e.horsParcours ? 'hors' : 'depart';
+    el.consigneFleche.innerHTML = fleche('droit');
+    el.consigneFleche.style.transform = `rotate(${Math.round(angle)}deg)`;
+    el.consigneDistance.textContent = e.retour ? distanceLisible(e.retour.distance) : '';
+    el.consigneRue.textContent = e.horsParcours ? 'Reviens sur le parcours' : 'Va au départ de la tournée';
+    return;
+  }
+  c.dataset.etat = 'virage';
+  if (!e.prochaine) {
+    el.consigneFleche.innerHTML = fleche('droit');
+    el.consigneDistance.textContent = distanceAnnoncee(e.reste);
+    el.consigneRue.textContent = "Tout droit jusqu'à la fin";
+    return;
+  }
+  const m = e.prochaine.manoeuvre;
+  el.consigneFleche.innerHTML = fleche(m.type);
+  el.consigneDistance.textContent = distanceAnnoncee(e.prochaine.distance);
+  el.consigneRue.textContent = m.type === 'demi-tour' ? 'Demi-tour' : (m.rue ?? (m.type.includes('gauche') ? 'À gauche' : 'À droite'));
+  if (e.suivante) {
+    el.consigneSuite.hidden = false;
+    el.consigneSuiteFleche.innerHTML = fleche(e.suivante.manoeuvre.type);
+    el.consigneSuiteRue.textContent = e.suivante.manoeuvre.type === 'demi-tour' ? 'demi-tour' : (e.suivante.manoeuvre.rue ?? '');
+  }
+}
+
+function annoncer(a: GuidageActif, e: EtatGuidage): void {
+  if (a.essai || !e.prochaine || e.horsParcours || e.avantDepart) return;
+  const m = e.prochaine.manoeuvre;
+  const dites = a.dites.get(m.d) ?? new Set<number>();
+  a.dites.set(m.d, dites);
+  for (const seuil of ANNONCES) {
+    if (dites.has(seuil) || e.prochaine.distance > seuil) continue;
+    // Les annonces plus lointaines ne sont plus utiles une fois celle-ci dite.
+    for (const s of ANNONCES) if (s >= seuil) dites.add(s);
+    const phrase = phraseManoeuvre(m.type, m.rue);
+    const texte = seuil > 60 && e.prochaine.distance > 60 ? `Dans ${Math.round(e.prochaine.distance / 50) * 50} mètres, ${phrase}.` : `${phrase.charAt(0).toUpperCase()}${phrase.slice(1)}.`;
+    void a.dep.voix.dire(texte).catch(() => undefined);
+    break;
+  }
+}
+
+function surPosition(p: Position): void {
+  const a = actif;
+  if (!a) return;
+  a.derniere = p;
+  const e = a.guidage.maj(p, p.horodatage);
+  const etaitTermine = a.etat?.termine ?? false;
+  a.etat = e;
+  const carte = a.dep.carte();
+  majVitesse(p.vitesse);
+  if (carte) {
+    carte.verrouiller(guidageRoule());
+    carte.montrerPosition(p);
+    carte.montrerParcours(a.ligne, a.parcours.longueur > 0 ? e.d / a.parcours.longueur : 0);
+    const cle = e.prochaine && !e.horsParcours && !e.avantDepart ? e.prochaine.manoeuvre.d : null;
+    if (cle !== a.virageMontre) {
+      a.virageMontre = cle;
+      carte.montrerVirage(e.prochaine && cle !== null ? ligneDuVirage(a.parcours, e.prochaine.manoeuvre) : null);
+    }
+    majPlaque(carte, suiviRue);
+  }
+  afficherConsigne(a, e);
+  annoncer(a, e);
+  majInstruments([
+    ['Reste', distanceLisible(e.reste)],
+    ['Arrêts', String(e.arretsRestants)],
+    ['Fin vers', heure(Date.now() + e.resteS * 1000)],
+  ]);
+  if (e.termine && !etaitTermine) {
+    a.source.arreter();
+    el.bEssai.textContent = 'Fermer';
+    el.bEssai.classList.replace('arret', 'principal');
+    if (!a.essai) void a.dep.voix.dire('Tournée terminée.').catch(() => undefined);
+  }
+}
+
+/** Lance le guidage sur une trace enregistrée. `essai` : sans rouler, la trace est rejouée en accéléré. */
+export async function lancerGuidage(fiche: FicheTrace, essai: boolean, dep: Dependances): Promise<boolean> {
+  if (actif) return false;
+  const points = await dep.journal.points(fiche);
+  const parcours = construireParcours(points, fiche.arrets, fiche.rues ?? []);
+  if (parcours.points.length < 2 || parcours.longueur < 50) {
+    dire('Cette trace est trop courte pour être refaite.');
+    return false;
+  }
+  const duree = Math.max(1, parcours.dureeS);
+  const source = essai ? new PositionRejouee(points, Math.max(4, duree / DUREE_ESSAI_S)) : dep.position;
+  actif = {
+    parcours,
+    ligne: parcours.points.map((p) => [p.lon, p.lat] as [number, number]),
+    guidage: new Guidage(parcours),
+    source,
+    essai,
+    derniere: null,
+    etat: null,
+    dites: new Map(),
+    virageMontre: null,
+    dep,
+  };
+
+  document.body.classList.add('en-route', 'guidage');
+  dire(essai ? 'Essai sans rouler : la tournée est rejouée en accéléré.' : '');
+  el.rapport.hidden = true;
+  el.ficheArret.hidden = true;
+  el.rue.hidden = true;
+  el.vitesse.hidden = false;
+  majVitesse(null);
+  el.bEssai.textContent = essai ? "Arrêter l'essai" : 'Quitter le guidage';
+  el.bEssai.classList.replace('principal', 'arret');
+  el.consigne.hidden = false;
+  el.consigne.dataset.etat = 'depart';
+  el.consigneFleche.innerHTML = fleche('droit');
+  el.consigneFleche.style.transform = '';
+  el.consigneDistance.textContent = '';
+  el.consigneRue.textContent = 'Recherche de la position…';
+  el.consigneSuite.hidden = true;
+  majInstruments([
+    ['Reste', distanceLisible(parcours.longueur)],
+    ['Arrêts', String(parcours.arrets.length)],
+    ['Fin vers', heure(Date.now() + parcours.dureeS * 1000)],
+  ]);
+
+  const carte = dep.carte();
+  if (carte) {
+    carte.montrerParcours(actif.ligne, 0);
+    carte.montrerTrace([], parcours.arrets);
+    carte.recentrer();
+  }
+  if (!essai) void dep.ecran.garderAllume();
+  source.demarrer(surPosition, () => {
+    el.consigneRue.textContent = 'Position introuvable pour le moment.';
+  });
+  return true;
+}
+
+/** Quitte le guidage. Demande confirmation tant que la tournée n'est pas finie. */
+export async function quitterGuidage(): Promise<void> {
+  const a = actif;
+  if (!a) return;
+  if (guidageRoule()) {
+    dire("À l'arrêt seulement : les boutons ne répondent pas quand le camion roule.");
+    return;
+  }
+  if (!a.etat?.termine && !a.essai && !(await demander('Quitter le guidage ?', 'La tournée ne sera pas marquée comme faite.', 'Oui, quitter'))) return;
+  a.source.arreter();
+  actif = null;
+  if (!a.essai) await a.dep.ecran.relacher();
+  const carte = a.dep.carte();
+  carte?.verrouiller(false);
+  carte?.montrerParcours(null);
+  carte?.montrerVirage(null);
+  carte?.cacherCamion();
+  document.body.classList.remove('en-route', 'guidage');
+  el.consigne.hidden = true;
+  el.rue.hidden = true;
+  el.vitesse.hidden = true;
+  el.bRecentrer.hidden = true;
+  el.instruments.hidden = true;
+  el.bEssai.textContent = 'Enregistrer une tournée';
+  el.bEssai.classList.remove('arret');
+  el.bEssai.classList.add('principal');
+  dire('');
+  await a.dep.surFin();
+}

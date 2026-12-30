@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0c1218" />
+    <meta name="theme-color" content="#151b2b" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -25,7 +25,21 @@
     <div id="carte" aria-label="Carte">
       <p id="carte-vide">La carte s'affichera ici.</p>
 
-      <button id="b-arrets" type="button" class="pilule" aria-pressed="true" hidden>Arrêts affichés</button>
+      <!-- La consigne : ce qu'il faut faire au prochain virage, et celui d'après. -->
+      <div id="consigne" aria-live="polite" hidden>
+        <div id="consigne-principale">
+          <span id="consigne-fleche"></span>
+          <div>
+            <strong id="consigne-distance"></strong>
+            <span id="consigne-rue"></span>
+          </div>
+        </div>
+        <div id="consigne-suite" hidden>
+          <span>puis</span>
+          <span id="consigne-suite-fleche"></span>
+          <span id="consigne-suite-rue"></span>
+        </div>
+      </div>
 
       <div id="vues" hidden>
         <button id="b-plus" type="button" class="rond" aria-label="Voir de plus près">
@@ -35,6 +49,9 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
         </button>
         <button id="b-tout" type="button" class="rond" aria-label="Voir tout le trajet">Tout</button>
+        <button id="b-arrets" type="button" class="rond" aria-label="Afficher ou cacher les arrêts" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M7 9l1.2 11h7.6L17 9M10 12.5v4M14 12.5v4" /></svg>
+        </button>
       </div>
 
       <div id="vitesse" hidden>
@@ -59,20 +76,20 @@
 
       <dl id="instruments" hidden>
         <div>
-          <dt>Durée</dt>
-          <dd id="i-duree">00:00</dd>
+          <dt></dt>
+          <dd></dd>
         </div>
         <div>
-          <dt>Distance</dt>
-          <dd id="i-distance">0 m</dd>
+          <dt></dt>
+          <dd></dd>
         </div>
         <div>
-          <dt>Arrêts</dt>
-          <dd id="i-arrets">0</dd>
+          <dt></dt>
+          <dd></dd>
         </div>
         <div>
-          <dt>Demi-tours</dt>
-          <dd id="i-demi-tours">0</dd>
+          <dt></dt>
+          <dd></dd>
         </div>
       </dl>
 
@@ -86,6 +103,17 @@
       </div>
 
       <p id="message" role="status" aria-live="polite"></p>
+
+      <section id="traces">
+        <h2>Mes tournées enregistrées</h2>
+        <p id="traces-vide" class="note">Aucune pour l'instant. Enregistre une tournée, ou ajoute une trace qu'on t'a envoyée.</p>
+        <ul id="liste-traces"></ul>
+        <label class="ajout">
+          Ajouter une trace reçue
+          <input id="f-trace" type="file" accept=".json,.txt,application/json,text/plain" />
+        </label>
+        <p class="note">Une trace contient tes positions. Elle reste sur ce téléphone tant que tu ne l'envoies pas toi-même.</p>
+      </section>
 
       <ul id="controles">
         <li id="c-carte" data-etat="attente">
@@ -117,12 +145,6 @@
           </div>
         </li>
       </ul>
-
-      <section id="traces" hidden>
-        <h2>Mes enregistrements</h2>
-        <p class="note">Une trace contient tes positions. Elle reste sur ce téléphone tant que tu ne l'envoies pas toi-même.</p>
-        <ul id="liste-traces"></ul>
-      </section>
 
       <textarea id="rapport" readonly hidden rows="10" aria-label="Résultat technique"></textarea>
     </main>

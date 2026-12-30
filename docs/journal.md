@@ -22,7 +22,7 @@ Le cahier des charges n'est pas dans ce dépôt public pour l'instant ; le condu
 - **Plusieurs vues**, toujours centrées : boutons + et − (quatre niveaux), et « Tout » pour voir le trajet entier.
 - **Arrêts** : affichés ou cachés d'un toucher ; toucher un arrêt donne son heure et sa durée.
 - **Limitation de vitesse** dans un petit panneau en bas à droite : **pas encore fait**. La carte affichée ne contient pas cette donnée ; elle viendra avec les données de routes de l'étape 2 (champ `maxspeed` d'OpenStreetMap), là où elle est renseignée. Ne rien afficher quand elle manque.
-- **À faire ensuite, dans l'esprit de ces demandes** : mode « Suivre une trace » (guidage le long d'une tournée enregistrée, avec alerte si on s'en écarte), options sur les arrêts (collecte ou simple feu rouge, note sur un arrêt), prochaine rue annoncée dans le bandeau.
+- **À faire ensuite, dans l'esprit de ces demandes** : options sur les arrêts (collecte ou simple feu rouge, note sur un arrêt).
 
 ### Habillage de l'écran GPS (30/12/2026, soir)
 
@@ -38,10 +38,27 @@ L'identité propre de l'appli (voir l'en-tête de `src/style.css`) :
 
 - la rue est écrite sur une **plaque de rue** bleue à filet blanc, comme dans la rue ;
 - le trajet est **orange gilet**, seule couleur vive de la carte ; le camion est une flèche blanche ;
-- lettres Barlow Semi Condensed (étroites, pour que les longs noms de rue tiennent en gros), livrées avec l'appli pour marcher sans réseau ;
-- carte de nuit bleu-noir, rues claires, sans commerces ni pictos.
+- lettres livrées avec l'appli pour marcher sans réseau ;
+- carte de nuit, rues claires, sans commerces ni pictos.
 
 À faire dans le même esprit quand le guidage existera : noms des prochaines rues posés le long du trajet, vue d'ensemble avec le reste à faire.
+
+### Guidage sur une tournée enregistrée (30/12/2026, soir)
+
+Demande du conducteur : « le plus important, c'est le détail des indications en haut », avec la deuxième indication derrière.
+
+- **« Refaire cette tournée »** sur chaque trace : l'appli construit le parcours (`src/guidage/parcours.ts`), repère les virages d'après les changements de cap, et leur donne le nom de la rue où l'on entre. Ce nom vient de l'enregistrement : le tracker note maintenant les rues traversées (champ `rues` de la trace).
+- **En haut** : flèche, distance arrondie, rue à prendre ; dessous, « puis » et la consigne suivante quand elle vient moins de 200 m après. Sur la carte, une flèche blanche est posée sur le prochain virage.
+- **Suivi** (`src/guidage/guidage.ts`) : le camion est cherché près de sa dernière place, dans le sens de la marche, pour ne pas confondre l'aller et le retour d'une rue faite dans les deux sens. Parcours fait en gris-bleu, reste en orange, arrêts dessinés en petits bacs.
+- **Hors parcours** après 5 s à plus de 35 m : le panneau passe à l'ambre, avec une flèche-boussole et la distance pour revenir. **Pas de recalcul d'itinéraire** : il faudra les données de routes (étape suivante).
+- **Passage sauté** : s'il rejoint le parcours plus loin, l'appli continue et compte les mètres non faits.
+- **« Essayer »** : rejoue la trace en accéléré, sans rouler (`src/guidage/rejeu.ts`). Sert aussi aux contrôles automatiques.
+- **« Ajouter une trace reçue »** : lit un fichier de trace (celle d'un collègue, ou une trace corrigée dans la conversation). Chaque valeur du fichier est vérifiée.
+- **Pas fait : l'indication de voie** (« laquelle des trois flèches »). Il faut la donnée des voies d'OpenStreetMap (`turn:lanes`), présente seulement sur certains grands axes. À voir avec les données de routes.
+
+### Habillage, deuxième passe
+
+Le conducteur trouvait le premier habillage « trop basique ». Refait plus rond et plus vivant : fond bleu nuit, rues épaisses, lettres Nunito, boutons comme des touches avec une tranche dessous, flèche du camion en relief, arrêts en petits bacs verts. La plaque de rue bleue et le trajet orange restent l'identité de l'appli. Détails en tête de `src/style.css`.
 
 ### Règle de sécurité retenue
 
@@ -79,7 +96,8 @@ Vérifié dans l'espace de travail (Chrome sans écran, carte d'essai fabriquée
 - essai interrompu par une fermeture : le résultat mesuré avant est conservé ;
 - trajet simulé (ligne droite, arrêt, demi-tour) : distance, arrêt et demi-tour retrouvés ; bandeau du nom de rue ; vues ; verrouillage des boutons en roulant ; retour automatique sur le camion ;
 - appli fermée en plein enregistrement puis rouverte : l'enregistrement reprend seul, sans perte ;
-- 47 tests automatiques.
+- trace reçue en fichier, puis guidage dessus en accéléré jusqu'à « Tournée terminée » : chaque consigne porte le bon nom de rue ;
+- 70 tests automatiques.
 
 Pas encore vérifié, parce que seul un vrai iPhone peut le dire :
 

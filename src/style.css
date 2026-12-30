@@ -1,37 +1,40 @@
 /*
-  Tournées : un écran de bord pour un camion, à 5 h du matin.
+  Tournées : l'écran de bord d'un camion de collecte, à 5 h du matin.
 
   Couleurs
-    nuit     #0c1218  le fond, presque noir, tiré vers le bleu pour ne pas éblouir
-    tableau  #141c25  les panneaux posés sur le fond
-    trait    #2a3746  les bords et séparations
-    plaque   #1b4b9b  le bleu émaillé des plaques de rue : la rue où l'on est
-    gilet    #ff7a1a  l'orange des gilets de collecte : le trajet, et le bouton qui enregistre
-    blanc    #f2f5f8  le texte, et la flèche du camion
+    nuit     #151b2b  le fond : un bleu nuit, pas un noir, pour rester doux à l'œil
+    tableau  #1f2739  les panneaux posés sur le fond
+    trait    #36435e  les bords et séparations
+    gilet    #ff8a1f  l'orange des gilets de collecte : le trajet, et le bouton qui lance
+    soleil   #ffc53d  le nom de la rue à prendre, dans la consigne
+    plaque   #2156b8  le bleu émaillé des plaques de rue : la rue où l'on est
+    blanc    #f4f7fb  le texte, les flèches, le camion
 
   Lettres
-    Barlow Semi Condensed  noms de rue, chiffres, boutons (étroite : les longs noms tiennent en gros)
-    Barlow                 le reste
+    Nunito, aux bouts ronds : très grasse pour les chiffres et les noms de rue, grasse pour le reste.
 
   Principes
-    Une seule chose vive sur la carte : le trajet. Une seule chose colorée autour : la plaque.
-    Tout ce qui se lit en roulant est gros et toujours au même endroit.
-    Les formes disent le rôle : rond = bouton de carte, plaque = rue, bandeau = chiffres.
+    Tout est rond et épais, comme des touches qu'on enfonce : un bouton a une tranche sous lui.
+    Une seule chose vive sur la carte : le trajet. En haut, la consigne ; sous le camion, la rue.
+    Ce qui se lit en roulant est gros et toujours au même endroit.
 */
 
 :root {
-  --nuit: #0c1218;
-  --tableau: #141c25;
-  --trait: #2a3746;
-  --texte: #f2f5f8;
-  --discret: #9fadbb;
-  --plaque: #1b4b9b;
-  --gilet: #ff7a1a;
-  --ok: #46d483;
+  --nuit: #151b2b;
+  --fond-bas: #0f1524;
+  --tableau: #1f2739;
+  --tableau-haut: #2a3550;
+  --trait: #36435e;
+  --tranche: #0b101c;
+  --texte: #f4f7fb;
+  --discret: #a9b6cc;
+  --gilet: #ff8a1f;
+  --gilet-tranche: #c25a00;
+  --soleil: #ffc53d;
+  --plaque: #2156b8;
+  --ok: #3ddc84;
   --alerte: #ffb627;
-  --ko: #ff5c4d;
-  --titre: 'Barlow Semi Condensed', 'Arial Narrow', system-ui, sans-serif;
-  --texte-courant: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --ko: #ff6b5e;
   color-scheme: dark;
 }
 
@@ -45,7 +48,7 @@ body {
   height: 100%;
   background: var(--nuit);
   color: var(--texte);
-  font: 500 18px/1.4 var(--texte-courant);
+  font: 600 18px/1.4 'Nunito', system-ui, -apple-system, 'Segoe UI', sans-serif;
   -webkit-text-size-adjust: 100%;
 }
 
@@ -72,8 +75,9 @@ header {
 
 h1 {
   margin: 0;
-  font: 700 30px/1 var(--titre);
-  letter-spacing: 0.01em;
+  font-size: 30px;
+  font-weight: 900;
+  line-height: 1;
 }
 
 .etape {
@@ -84,21 +88,67 @@ h1 {
 
 .pastille {
   flex: none;
-  padding: 5px 12px;
-  border: 2px solid var(--trait);
+  padding: 5px 14px;
   border-radius: 999px;
-  font: 600 15px/1.3 var(--titre);
+  background: var(--tableau);
+  font-size: 15px;
+  font-weight: 800;
   white-space: nowrap;
 }
 
 .pastille[data-etat='ok'] {
-  border-color: var(--ok);
   color: var(--ok);
 }
 
 .pastille[data-etat='alerte'] {
-  border-color: var(--alerte);
   color: var(--alerte);
+}
+
+/* ── Les boutons : des touches rondes, avec une tranche dessous ── */
+
+button {
+  min-height: 64px;
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--tableau-haut);
+  box-shadow: 0 5px 0 var(--tranche);
+  color: var(--texte);
+  font: inherit;
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.1;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:active:not(:disabled) {
+  box-shadow: 0 2px 0 var(--tranche);
+  transform: translateY(3px);
+}
+
+button.principal {
+  background: var(--gilet);
+  box-shadow: 0 5px 0 var(--gilet-tranche);
+  color: #2b1400;
+}
+
+button.principal:active:not(:disabled) {
+  box-shadow: 0 2px 0 var(--gilet-tranche);
+}
+
+button.arret {
+  background: #3b2029;
+  color: #ff9b91;
+}
+
+button:disabled {
+  opacity: 0.45;
+}
+
+button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
 }
 
 /* ── La carte et ce qui se pose dessus ── */
@@ -108,8 +158,7 @@ h1 {
   flex: none;
   height: 32dvh;
   min-height: 200px;
-  background: #0f151c;
-  border-block: 1px solid var(--trait);
+  background: #1a2233;
 }
 
 #carte-vide {
@@ -123,9 +172,9 @@ h1 {
   text-align: center;
 }
 
-/* Le camion : une flèche blanche, la chose la plus claire de la carte. */
+/* Le camion : une flèche blanche en relief. */
 .ma-position {
-  width: 68px;
+  width: 60px;
   height: 68px;
 }
 
@@ -135,23 +184,21 @@ h1 {
   height: 100%;
 }
 
-/* Boutons posés sur la carte : sombres, bordés, sans couleur. */
-.rond,
-.pilule {
-  min-height: 0;
-  border: 2px solid var(--trait);
-  background: rgb(12 18 24 / 0.92);
-  color: var(--texte);
-  font: 700 16px/1 var(--titre);
-}
-
+/* Boutons ronds posés sur la carte. */
 .rond {
   display: grid;
   place-items: center;
   width: 46px;
   height: 46px;
+  min-height: 0;
   padding: 0;
   border-radius: 50%;
+  background: var(--tableau);
+  box-shadow:
+    0 4px 0 var(--tranche),
+    0 6px 14px rgb(0 0 0 / 0.35);
+  font-size: 15px;
+  font-weight: 900;
 }
 
 .rond svg {
@@ -159,20 +206,17 @@ h1 {
   height: 24px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 3;
+  stroke-width: 2.8;
   stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.pilule {
-  position: absolute;
-  z-index: 2;
-  top: 10px;
-  left: 10px;
-  padding: 9px 14px;
-  border-radius: 999px;
+/* Le bouton des arrêts : vert quand ils sont affichés. */
+#b-arrets[aria-pressed='true'] {
+  color: var(--ok);
 }
 
-.pilule[aria-pressed='false'] {
+#b-arrets[aria-pressed='false'] {
   color: var(--discret);
 }
 
@@ -182,8 +226,132 @@ h1 {
   right: 10px;
   top: 50%;
   display: grid;
-  gap: 10px;
+  gap: 12px;
   transform: translateY(-50%);
+}
+
+/* La consigne, en haut : flèche, distance, rue à prendre. */
+#consigne {
+  position: absolute;
+  z-index: 3;
+  top: calc(8px + env(safe-area-inset-top));
+  left: 8px;
+  right: 8px;
+  display: grid;
+  justify-items: start;
+  pointer-events: none;
+}
+
+#consigne-principale {
+  justify-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 92px;
+  padding: 12px 18px 12px 14px;
+  border-radius: 24px;
+  background: var(--fond-bas);
+  box-shadow: 0 8px 20px rgb(0 0 0 / 0.45);
+}
+
+#consigne-fleche {
+  flex: none;
+  display: block;
+  width: 68px;
+  height: 68px;
+  transition: transform 0.4s;
+}
+
+#consigne-fleche svg,
+#consigne-suite-fleche svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#consigne-distance {
+  display: block;
+  font-size: 34px;
+  font-weight: 900;
+  line-height: 1.05;
+}
+
+#consigne-distance:empty {
+  display: none;
+}
+
+#consigne-rue {
+  display: block;
+  color: var(--soleil);
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+
+#consigne-suite {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  margin: -6px 0 0 16px;
+  padding: 14px 18px 8px 14px;
+  border-radius: 0 0 18px 18px;
+  background: var(--tableau-haut);
+  font-size: 18px;
+  font-weight: 800;
+}
+
+#consigne-suite > span:first-child {
+  color: var(--soleil);
+}
+
+#consigne-suite-fleche {
+  flex: none;
+  width: 30px;
+  height: 30px;
+}
+
+#consigne-suite-rue {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* La consigne change de couleur quand ce n'est plus un virage. */
+#consigne[data-etat='hors'] #consigne-principale {
+  background: var(--alerte);
+  color: #2b1c00;
+}
+
+#consigne[data-etat='hors'] #consigne-rue {
+  color: #2b1c00;
+}
+
+#consigne[data-etat='depart'] #consigne-principale {
+  background: var(--plaque);
+}
+
+#consigne[data-etat='depart'] #consigne-rue {
+  color: #fff;
+}
+
+#consigne[data-etat='fini'] #consigne-principale {
+  background: #17804f;
+}
+
+#consigne[data-etat='fini'] #consigne-rue {
+  color: #fff;
+  font-size: 19px;
+}
+
+#consigne[data-etat='fini'] #consigne-distance {
+  font-size: 28px;
 }
 
 /* La vitesse du camion : un cadran rond, en bas à gauche. */
@@ -191,35 +359,40 @@ h1 {
   position: absolute;
   z-index: 2;
   left: 10px;
-  bottom: 12px;
+  bottom: 14px;
   display: grid;
   place-content: center;
   justify-items: center;
-  width: 72px;
-  height: 72px;
-  border: 3px solid var(--trait);
+  width: 76px;
+  height: 76px;
+  border: 4px solid var(--trait);
   border-radius: 50%;
-  background: rgb(12 18 24 / 0.94);
+  background: var(--fond-bas);
+  box-shadow: 0 6px 14px rgb(0 0 0 / 0.4);
   pointer-events: none;
 }
 
 #vitesse strong {
-  font: 700 30px/0.95 var(--titre);
+  font-size: 30px;
+  font-weight: 900;
+  line-height: 0.95;
   font-variant-numeric: tabular-nums;
 }
 
 #vitesse span {
   color: var(--discret);
-  font: 600 12px/1.1 var(--titre);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.1;
 }
 
 /* La plaque de rue : bleu émaillé, filet blanc, lettres blanches. */
 #rue {
   position: absolute;
   z-index: 2;
-  left: 92px;
-  right: 92px;
-  bottom: 12px;
+  left: 96px;
+  right: 60px;
+  bottom: 14px;
   display: flex;
   justify-content: center;
   pointer-events: none;
@@ -231,17 +404,19 @@ h1 {
   max-width: 100%;
   padding: 7px 16px 9px;
   border: 3px solid var(--plaque);
-  border-radius: 7px;
+  border-radius: 12px;
   background: var(--plaque);
   box-shadow:
     inset 0 0 0 2px #fff,
-    0 3px 10px rgb(0 0 0 / 0.55);
+    0 6px 14px rgb(0 0 0 / 0.45);
   color: #fff;
   text-align: center;
 }
 
 #rue-detail {
-  font: 600 13px/1.2 var(--titre);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
   opacity: 0.85;
 }
 
@@ -250,8 +425,9 @@ h1 {
 }
 
 #rue-nom {
-  font: 700 23px/1.08 var(--titre);
-  letter-spacing: 0.005em;
+  font-size: 21px;
+  font-weight: 900;
+  line-height: 1.1;
   overflow-wrap: anywhere;
 }
 
@@ -259,37 +435,43 @@ h1 {
   position: absolute;
   z-index: 3;
   left: 50%;
-  bottom: 14px;
+  bottom: 18px;
   min-height: 56px;
   padding: 12px 28px;
-  border: 0;
   border-radius: 999px;
   background: var(--texte);
+  box-shadow:
+    0 5px 0 #9aa7bd,
+    0 8px 18px rgb(0 0 0 / 0.45);
   color: var(--nuit);
-  font: 700 20px/1 var(--titre);
-  box-shadow: 0 3px 12px rgb(0 0 0 / 0.6);
+  font-size: 20px;
   transform: translateX(-50%);
+}
+
+#b-recentrer:active {
+  transform: translate(-50%, 3px);
 }
 
 #fiche-arret {
   position: absolute;
-  z-index: 3;
+  z-index: 4;
   left: 50%;
-  top: 14px;
+  bottom: 104px;
   margin: 0;
   padding: 8px 16px;
   border-radius: 999px;
   background: var(--texte);
   color: var(--nuit);
-  font: 700 17px/1.2 var(--titre);
+  font-size: 17px;
+  font-weight: 800;
   white-space: nowrap;
   transform: translateX(-50%);
   pointer-events: none;
 }
 
-/* La mention de la carte : un petit « i » en haut à droite. */
-.maplibregl-ctrl-top-right .maplibregl-ctrl {
-  margin: 10px 14px 0 0;
+/* La mention de la carte : un petit « i » en bas à droite. */
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl {
+  margin: 0 12px 14px 0;
 }
 
 /* ── Le contenu sous la carte ── */
@@ -298,97 +480,81 @@ main {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 14px 16px calc(18px + env(safe-area-inset-bottom));
+  gap: 16px;
+  padding: 16px 16px calc(20px + env(safe-area-inset-bottom));
 }
 
 .encart {
   margin: 0;
-  padding: 10px 14px;
-  border-left: 4px solid var(--alerte);
-  background: var(--tableau);
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: #3a2f12;
+  color: #ffe3a1;
   font-size: 16px;
 }
 
-/* Les chiffres du trajet : un bandeau de quatre cases, chiffre en gros, mot dessous. */
+/* Les chiffres : un bandeau de cases, chiffre en gros, mot dessous. */
 #instruments {
   display: grid;
-  grid-template-columns: 1.25fr 1.15fr 0.8fr 1fr;
   margin: 0;
-  border-block: 1px solid var(--trait);
+  border-radius: 20px;
+  background: var(--tableau);
 }
 
 #instruments div {
   display: flex;
   flex-direction: column-reverse;
-  gap: 2px;
-  padding: 8px 4px 8px 12px;
+  gap: 1px;
+  min-width: 0;
+  padding: 10px 4px 10px 14px;
 }
 
 #instruments div + div {
-  border-left: 1px solid var(--trait);
+  box-shadow: inset 2px 0 0 var(--nuit);
 }
 
 #instruments dt {
   color: var(--discret);
-  font: 500 13px/1.2 var(--texte-courant);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
 }
 
 #instruments dd {
   margin: 0;
-  font: 700 27px/1 var(--titre);
+  font-size: 25px;
+  font-weight: 900;
+  line-height: 1.05;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .boutons {
   display: grid;
+  gap: 14px;
+}
+
+.paire,
+.trio {
+  display: grid;
   gap: 10px;
 }
 
 .paire {
-  display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
 }
 
-button {
-  min-height: 64px;
-  padding: 12px 18px;
-  border: 2px solid var(--trait);
-  border-radius: 12px;
-  background: var(--tableau);
-  color: var(--texte);
-  font: 700 21px/1.1 var(--titre);
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
+.trio {
+  grid-template-columns: repeat(3, 1fr);
 }
 
-.paire button {
-  min-height: 54px;
-  padding: 8px 10px;
-  font-size: 18px;
-}
-
-button.principal {
-  border-color: var(--gilet);
-  background: var(--gilet);
-  color: #1a0d00;
-}
-
-button.arret {
-  border-color: var(--ko);
-  background: transparent;
-  color: var(--ko);
-}
-
-button:disabled {
-  opacity: 0.45;
-}
-
-button:focus-visible {
-  outline: 3px solid #fff;
-  outline-offset: 2px;
+.paire button,
+.trio button {
+  min-height: 52px;
+  padding: 8px 6px;
+  border-radius: 16px;
+  box-shadow: 0 4px 0 var(--tranche);
+  font-size: 17px;
 }
 
 #message {
@@ -401,28 +567,98 @@ button:focus-visible {
   display: none;
 }
 
+/* Les tournées enregistrées. */
+#traces {
+  position: relative;
+}
+
+#traces h2 {
+  margin: 4px 0 10px;
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+/* Le bouton pour ajouter une trace reçue : c'est l'étiquette d'un champ de fichier caché. */
+.ajout {
+  display: grid;
+  place-items: center;
+  min-height: 52px;
+  margin-top: 14px;
+  padding: 8px 14px;
+  border: 2px dashed var(--trait);
+  border-radius: 16px;
+  color: var(--discret);
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.ajout input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.ajout:focus-within {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+.note {
+  margin: 12px 0 0;
+  color: var(--discret);
+  font-size: 14px;
+}
+
+#liste-traces {
+  display: grid;
+  gap: 14px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+#liste-traces li {
+  display: grid;
+  gap: 14px;
+  padding: 16px 16px 20px;
+  border-radius: 22px;
+  background: var(--tableau);
+}
+
+#liste-traces strong {
+  display: block;
+  font-size: 21px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
 /* Les quatre vérifications techniques. */
 #controles {
   list-style: none;
   margin: 0;
-  padding: 0;
-  border-block: 1px solid var(--trait);
+  padding: 4px 16px;
+  border-radius: 20px;
+  background: var(--tableau);
 }
 
 #controles li {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 11px 2px;
+  padding: 12px 0;
 }
 
 #controles li + li {
-  border-top: 1px solid var(--trait);
+  box-shadow: inset 0 2px 0 var(--nuit);
 }
 
 #controles strong {
   display: block;
-  font: 600 19px/1.2 var(--titre);
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.2;
 }
 
 .detail {
@@ -445,8 +681,10 @@ button:focus-visible {
   height: 30px;
   border-radius: 50%;
   background: var(--trait);
-  color: #06100a;
-  font: 700 18px/1 var(--titre);
+  color: #06140c;
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1;
 }
 
 .voyant::before {
@@ -481,44 +719,12 @@ li[data-etat='alerte'] .voyant::before {
   color: inherit;
 }
 
-#traces h2 {
-  margin: 6px 0 4px;
-  font: 700 22px/1.2 var(--titre);
-}
-
-.note {
-  margin: 0 0 10px;
-  color: var(--discret);
-  font-size: 15px;
-}
-
-#liste-traces {
-  display: grid;
-  gap: 10px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-#liste-traces li {
-  display: grid;
-  gap: 10px;
-  padding: 12px 14px;
-  border-left: 4px solid var(--gilet);
-  background: var(--tableau);
-}
-
-#liste-traces strong {
-  display: block;
-  font: 700 20px/1.2 var(--titre);
-}
-
 #rapport {
   width: 100%;
-  padding: 10px;
-  border: 1px solid var(--trait);
-  border-radius: 6px;
-  background: #080c11;
+  padding: 12px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--fond-bas);
   color: var(--texte);
   font: 13px/1.4 ui-monospace, Menlo, monospace;
   resize: none;
@@ -533,24 +739,27 @@ li[data-etat='alerte'] .voyant::before {
   display: grid;
   place-items: center;
   padding: 20px;
-  background: rgb(4 7 10 / 0.88);
+  background: rgb(8 11 20 / 0.86);
 }
 
 .carton {
+  display: grid;
+  gap: 14px;
   width: min(100%, 420px);
-  padding: 22px;
-  border: 2px solid var(--trait);
-  border-radius: 16px;
+  padding: 24px 22px 26px;
+  border-radius: 28px;
   background: var(--tableau);
 }
 
 .carton h2 {
-  margin: 0 0 10px;
-  font: 700 30px/1.1 var(--titre);
+  margin: 0;
+  font-size: 30px;
+  font-weight: 900;
+  line-height: 1.1;
 }
 
 .carton p {
-  margin: 0 0 10px;
+  margin: 0;
   font-size: 19px;
 }
 
@@ -558,12 +767,7 @@ li[data-etat='alerte'] .voyant::before {
   display: none;
 }
 
-.carton button {
-  width: 100%;
-  margin-top: 10px;
-}
-
-/* ── Pendant un enregistrement : la carte prend l'écran, le reste se fait petit ── */
+/* ── La carte en plein écran : pendant un enregistrement ou un guidage ── */
 
 body.en-route {
   height: 100dvh;
@@ -586,19 +790,6 @@ body.en-route #carte {
   flex: 1;
   height: auto;
   min-height: 0;
-  border-top: 0;
-}
-
-body.en-route .pilule {
-  top: calc(10px + env(safe-area-inset-top));
-}
-
-body.en-route .maplibregl-ctrl-top-right {
-  top: env(safe-area-inset-top);
-}
-
-body.en-route #fiche-arret {
-  top: calc(14px + env(safe-area-inset-top));
 }
 
 body.en-route .rond {
@@ -614,31 +805,26 @@ body.en-route .rond svg {
 
 body.en-route main {
   flex: none;
-  gap: 10px;
-  padding-top: 0;
+  gap: 12px;
+  padding-top: 12px;
 }
 
 body.en-route #instruments {
   order: 1;
-  margin-inline: -16px;
-  border-top: 0;
-}
-
-body.en-route #instruments div {
-  padding-left: 16px;
 }
 
 body.en-route #controles {
   order: 2;
   display: flex;
   justify-content: space-between;
-  border: 0;
+  padding: 0 4px;
+  background: none;
 }
 
 body.en-route #controles li {
   gap: 6px;
   padding: 0;
-  border: 0;
+  box-shadow: none;
 }
 
 body.en-route #controles strong {
@@ -668,6 +854,11 @@ body.en-route #b-essai {
 body.en-route #message {
   order: 4;
   font-size: 14px;
+}
+
+/* En guidage, les vérifications techniques n'ont pas leur place : seul le chemin compte. */
+body.guidage #controles {
+  display: none;
 }
 
 @media (min-width: 760px) {

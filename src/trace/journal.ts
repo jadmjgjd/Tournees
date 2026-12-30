@@ -3,7 +3,7 @@
 // Les traces restent sur le téléphone ; elles n'en sortent que si le conducteur les envoie lui-même.
 
 import type { Stockage } from '../services/stockage';
-import { nomFichier, type Arret, type DemiTour, type EtatEnregistreur, type PointTrace } from './trace';
+import { distance, nomFichier, type Arret, type ChangementRue, type DemiTour, type EtatEnregistreur, type PointTrace } from './trace';
 
 export interface FicheTrace {
   id: string;
@@ -16,6 +16,8 @@ export interface FicheTrace {
   rejetees: number;
   arrets: Arret[];
   demiTours: DemiTour[];
+  /** Les rues traversées, dans l'ordre. Absent des traces enregistrées avant cette fonction. */
+  rues?: ChangementRue[];
   majLe: number;
   /** Vrai si un collègue conduisait pendant l'enregistrement. */
   passager?: boolean;
@@ -74,6 +76,7 @@ export class JournalTraces {
     fiche.rejetees = etat.rejetees;
     fiche.arrets = etat.arrets;
     fiche.demiTours = etat.demiTours;
+    fiche.rues = etat.rues ?? [];
     fiche.majLe = t;
     await this.stockage.ecrire(cleFiche(fiche.id), fiche);
   }
@@ -104,6 +107,90 @@ export class JournalTraces {
   }
 
   /**
+   * Ajoute une trace reçue en fichier (celle qu'un collègue a enregistrée, ou une trace corrigée).
+   * Le fichier vient de l'extérieur : chaque valeur est vérifiée avant d'être gardée.
+   */
+  async importer(texte: string): Promise<FicheTrace> {
+    let brut: unknown;
+    try {
+      brut = JSON.parse(texte);
+    } catch {
+      throw new Error("Ce fichier n'est pas une trace.");
+    }
+    const f = brut as Record<string, unknown>;
+    if (!f || f.format !== 'tournees-trace' || f.version !== 1 || !Array.isArray(f.points)) throw new Error("Ce fichier n'est pas une trace.");
+    const debut = Date.parse(String(f.debut));
+    if (!Number.isFinite(debut)) throw new Error('La trace ne dit pas quand elle commence.');
+    const nombre = (v: unknown, min: number, max: number): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max ? v : null);
+    const ms = (s: unknown): number | null => {
+      const n = nombre(s, 0, 7 * 86400);
+      return n === null ? null : debut + Math.round(n * 1000);
+    };
+
+    const points: PointTrace[] = [];
+    for (const ligne of f.points.slice(0, 200000)) {
+      if (!Array.isArray(ligne)) continue;
+      const t = ms(ligne[0]);
+      const lat = nombre(ligne[1], -90, 90);
+      const lon = nombre(ligne[2], -180, 180);
+      if (t === null || lat === null || lon === null) continue;
+      if (points.length > 0 && t < points[points.length - 1].t) continue;
+      points.push({ t, lat, lon, p: nombre(ligne[3], 0, 10000) ?? 10, v: nombre(ligne[4], 0, 100), c: nombre(ligne[5], 0, 360) });
+    }
+    if (points.length < 2) throw new Error('La trace est vide.');
+
+    const liste = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object').slice(0, 20000) : []);
+    const arrets: Arret[] = [];
+    for (const a of liste(f.arrets)) {
+      const d = ms(a.debutS);
+      const fin = ms(a.finS);
+      const lat = nombre(a.lat, -90, 90);
+      const lon = nombre(a.lon, -180, 180);
+      if (d !== null && fin !== null && fin >= d && lat !== null && lon !== null) arrets.push({ debut: d, fin, lat, lon });
+    }
+    const demiTours: DemiTour[] = [];
+    for (const d of liste(f.demiTours)) {
+      const t = ms(d.s);
+      const lat = nombre(d.lat, -90, 90);
+      const lon = nombre(d.lon, -180, 180);
+      if (t !== null && lat !== null && lon !== null) demiTours.push({ t, lat, lon });
+    }
+    const rues: ChangementRue[] = [];
+    for (const r of liste(f.rues)) {
+      const t = ms(r.s);
+      if (t !== null) rues.push({ t, nom: typeof r.nom === 'string' ? r.nom.slice(0, 120) : null });
+    }
+    let metres = 0;
+    for (let i = 1; i < points.length; i++) metres += distance(points[i - 1], points[i]);
+
+    const ids = (await this.stockage.lire<string[]>(CLE_LISTE)) ?? [];
+    let id = String(debut);
+    for (let n = 2; ids.includes(id); n++) id = `${debut}-${n}`;
+    const fin = points[points.length - 1].t;
+    const fiche: FicheTrace = {
+      id,
+      debut,
+      fin,
+      points: points.length,
+      paquets: 0,
+      distance: Math.round(metres),
+      rejetees: 0,
+      arrets,
+      demiTours,
+      rues,
+      majLe: fin,
+      passager: f.conducteur === 'collegue',
+    };
+    for (let i = 0; i < points.length; i += 500) {
+      await this.stockage.ecrire(clePaquet(id, fiche.paquets), points.slice(i, i + 500).map(versLigne));
+      fiche.paquets += 1;
+    }
+    await this.stockage.ecrire(cleFiche(id), fiche);
+    await this.stockage.ecrire(CLE_LISTE, [...ids, id]);
+    return fiche;
+  }
+
+  /**
    * Fichier à envoyer dans la conversation : toute la trace en un seul texte.
    * Les heures des points sont en secondes depuis le début, pour un fichier plus court.
    */
@@ -121,6 +208,7 @@ export class JournalTraces {
       points: points.map((p) => [s(p.t), p.lat, p.lon, p.p, p.v, p.c]),
       arrets: fiche.arrets.map((a) => ({ debutS: s(a.debut), finS: s(a.fin), lat: a.lat, lon: a.lon })),
       demiTours: fiche.demiTours.map((d) => ({ s: s(d.t), lat: d.lat, lon: d.lon })),
+      rues: (fiche.rues ?? []).map((r) => ({ s: s(r.t), nom: r.nom })),
     };
     return { nom: nomFichier(fiche.debut), texte: JSON.stringify(contenu) };
   }

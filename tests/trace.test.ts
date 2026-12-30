@@ -273,3 +273,94 @@ describe('journal des traces', () => {
     expect(await journal.points(ouverte)).toHaveLength(20);
   });
 });
+
+describe('ajout d\'une trace reçue', () => {
+  const fichier = (extra: Record<string, unknown> = {}) =>
+    JSON.stringify({
+      format: 'tournees-trace',
+      version: 1,
+      debut: '2026-12-31T04:00:00.000Z',
+      points: [
+        [0, 45.1885, 5.7245, 5, 6, 90],
+        [1, 45.1885, 5.7246, 5, 6, 90],
+        [2, 45.1885, 5.7247, 5, 6, 90],
+      ],
+      arrets: [{ debutS: 1, finS: 9, lat: 45.1885, lon: 5.7246 }],
+      demiTours: [],
+      rues: [{ s: 0, nom: 'Cours Berriat' }],
+      conducteur: 'collegue',
+      ...extra,
+    });
+
+  it('relit une trace exportée par l\'appli', async () => {
+    const stockage = new StockageMemoire();
+    const journal = new JournalTraces(stockage);
+    const e = new Enregistreur();
+    const c = new Camion(e).rouler(30, 6, 0).attendre(10).rouler(30, 6, 90);
+    e.noterRue(T0, 'Rue Ampère');
+    e.terminer(c.t);
+    const origine = await journal.creer(T0, true);
+    await journal.ajouter(origine, e.points.slice(0), e, c.t);
+    await journal.clore(origine, c.t);
+    const { texte } = await journal.exporter(origine);
+
+    const copie = await new JournalTraces(new StockageMemoire()).importer(texte);
+    expect(copie.points).toBe(e.points.length);
+    expect(copie.arrets).toHaveLength(1);
+    expect(copie.rues).toEqual([{ t: T0, nom: 'Rue Ampère' }]);
+    expect(copie.passager).toBe(true);
+    expect(copie.fin).toBe(c.t);
+    expect(Math.abs(copie.distance - Math.round(e.distance))).toBeLessThan(4);
+  });
+
+  it('range la trace et la retrouve dans la liste', async () => {
+    const journal = new JournalTraces(new StockageMemoire());
+    const f = await journal.importer(fichier());
+    expect(f.points).toBe(3);
+    expect(f.arrets[0].fin - f.arrets[0].debut).toBe(8000);
+    expect((await journal.lister()).map((x) => x.id)).toEqual([f.id]);
+    expect(await journal.points(f)).toHaveLength(3);
+  });
+
+  it('la même trace ajoutée deux fois donne deux entrées', async () => {
+    const journal = new JournalTraces(new StockageMemoire());
+    const a = await journal.importer(fichier());
+    const b = await journal.importer(fichier());
+    expect(a.id).not.toBe(b.id);
+    expect(await journal.lister()).toHaveLength(2);
+  });
+
+  it('refuse ce qui n\'est pas une trace', async () => {
+    const journal = new JournalTraces(new StockageMemoire());
+    await expect(journal.importer('bonjour')).rejects.toThrow("n'est pas une trace");
+    await expect(journal.importer('{"format":"autre"}')).rejects.toThrow("n'est pas une trace");
+    await expect(journal.importer(fichier({ points: [[0, 45, 5]] }))).rejects.toThrow('vide');
+    await expect(journal.importer(fichier({ debut: 'hier' }))).rejects.toThrow('commence');
+  });
+
+  it('écarte les valeurs aberrantes sans rien casser', async () => {
+    const journal = new JournalTraces(new StockageMemoire());
+    const f = await journal.importer(
+      fichier({
+        points: [
+          [0, 45.1885, 5.7245, 5, 6, 90],
+          ['x', 45.1885, 5.7246],
+          [1, 999, 5.7246],
+          [2, 45.1885, 5.7247, -4, 5000, 720],
+          [1.5, 45.1885, 5.7248],
+          [3, 45.1885, 5.7249, 5, 6, 90],
+        ],
+        arrets: [{ debutS: 9, finS: 1, lat: 45, lon: 5 }, 'x', null],
+        rues: [{ s: 1, nom: { toString: 1 } }, { s: 2, nom: 'x'.repeat(500) }],
+      }),
+    );
+    const points = await journal.points(f);
+    expect(points.map((p) => p.lon)).toEqual([5.7245, 5.7247, 5.7249]);
+    expect(points[1]).toMatchObject({ p: 10, v: null, c: null });
+    expect(f.arrets).toHaveLength(0);
+    expect(f.rues).toEqual([
+      { t: f.debut + 1000, nom: null },
+      { t: f.debut + 2000, nom: 'x'.repeat(120) },
+    ]);
+  });
+});

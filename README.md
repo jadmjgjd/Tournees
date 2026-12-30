@@ -9,8 +9,8 @@ Appli web installable, sans compte ni serveur : tout reste sur le téléphone.
 
 ## Où en est-on
 
-Étape 1 sur 7 : essai technique et tracker. L'appli enregistre un trajet (positions, arrêts, demi-tours)
-et vérifie au passage, sur un vrai téléphone, la carte hors ligne, le GPS, l'écran allumé et la voix française.
+L'appli enregistre une tournée (positions, arrêts, demi-tours, rues), puis la fait refaire virage par virage.
+Elle vérifie au passage, sur un vrai téléphone, la carte hors ligne, le GPS, l'écran allumé et la voix française.
 
 ## Organisation du code
 
@@ -19,6 +19,8 @@ et vérifie au passage, sur un vrai téléphone, la carte hors ligne, le GPS, l'
 | `src/services/` | GPS, voix, écran, stockage : chacun derrière une interface, pour pouvoir passer en appli native sans tout réécrire |
 | `src/carte/` | Carte hors ligne (fichier PMTiles rangé sur le téléphone) et affichage |
 | `src/trace/` | Tracker : enregistrement d'un trajet, arrêts, demi-tours, rangement et export |
+| `src/guidage/` | Refaire une tournée enregistrée : parcours, virages, suivi, rejeu sans rouler |
+| `src/ecran-guidage.ts`, `src/ui.ts` | L'écran de guidage et ce que les écrans ont en commun |
 | `src/essai.ts` | Mesures et résultat de l'essai technique |
 | `tests/` | Tests automatiques |
 | `outils/` | Carte d'essai, contrôle dans un vrai navigateur, découpe de la carte réelle |
@@ -30,7 +32,8 @@ et vérifie au passage, sur un vrai téléphone, la carte hors ligne, le GPS, l'
 npm install
 npm test          # tests automatiques
 npm run build     # fabrique le site dans dist/
-npm run verifier  # fabrique une carte d'essai et rejoue la page dans Chrome, réseau coupé compris
+npm run verifier  # fabrique une ville d'essai et rejoue l'appli dans Chrome : enregistrement, guidage, réseau coupé
+npm run video     # filme l'appli en marche (aperçu en .mp4)
 ```
 
 La mise en ligne est automatique à chaque envoi sur `main` (`.github/workflows/site.yml`) :

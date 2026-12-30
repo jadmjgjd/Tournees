@@ -30,6 +30,12 @@ export interface DemiTour {
   lon: number;
 }
 
+/** À partir de l'instant t, le camion est dans cette rue (null : rue inconnue). */
+export interface ChangementRue {
+  t: number;
+  nom: string | null;
+}
+
 export const REGLAGES = {
   /** Au-delà de cette précision (m), la position est ignorée. */
   precisionMax: 50,
@@ -81,6 +87,8 @@ export interface EtatEnregistreur {
   points: PointTrace[];
   arrets: Arret[];
   demiTours: DemiTour[];
+  /** Les rues traversées, dans l'ordre. Absent des traces enregistrées avant cette fonction. */
+  rues?: ChangementRue[];
   distance: number;
   rejetees: number;
 }
@@ -89,6 +97,7 @@ export class Enregistreur implements EtatEnregistreur {
   points: PointTrace[] = [];
   arrets: Arret[] = [];
   demiTours: DemiTour[] = [];
+  rues: ChangementRue[] = [];
   /** Distance parcourue en mètres. */
   distance = 0;
   /** Positions ignorées parce que trop imprécises. */
@@ -110,6 +119,7 @@ export class Enregistreur implements EtatEnregistreur {
     e.points = etat.points;
     e.arrets = etat.arrets;
     e.demiTours = etat.demiTours;
+    e.rues = etat.rues ?? [];
     e.distance = etat.distance;
     e.rejetees = etat.rejetees;
     return e;
@@ -175,6 +185,12 @@ export class Enregistreur implements EtatEnregistreur {
     };
     this.points.push(point);
     return point;
+  }
+
+  /** Note la rue où se trouve le camion. Seuls les changements sont gardés. */
+  noterRue(t: number, nom: string | null): void {
+    const derniere = this.rues[this.rues.length - 1];
+    if (derniere ? derniere.nom !== nom : nom !== null) this.rues.push({ t, nom });
   }
 
   /** Clôt l'enregistrement : un arrêt en cours est terminé à l'heure donnée. */
