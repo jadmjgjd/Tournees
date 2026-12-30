@@ -3,7 +3,8 @@
 // Les traces restent sur le téléphone ; elles n'en sortent que si le conducteur les envoie lui-même.
 
 import type { Stockage } from '../services/stockage';
-import { distance, nomFichier, type Arret, type ChangementRue, type DemiTour, type EtatEnregistreur, type PointTrace } from './trace';
+import { estGpx, lireGpx } from './gpx';
+import { Enregistreur, distance, nomFichier, type Arret, type ChangementRue, type DemiTour, type EtatEnregistreur, type PointTrace } from './trace';
 
 export interface FicheTrace {
   id: string;
@@ -111,6 +112,7 @@ export class JournalTraces {
    * Le fichier vient de l'extérieur : chaque valeur est vérifiée avant d'être gardée.
    */
   async importer(texte: string): Promise<FicheTrace> {
+    if (estGpx(texte)) return this.importerGpx(texte);
     let brut: unknown;
     try {
       brut = JSON.parse(texte);
@@ -162,7 +164,38 @@ export class JournalTraces {
     }
     let metres = 0;
     for (let i = 1; i < points.length; i++) metres += distance(points[i - 1], points[i]);
+    return this.ranger(debut, points, { arrets, demiTours, rues, distance: metres, passager: f.conducteur === 'collegue' });
+  }
 
+  /**
+   * Une trace enregistrée avec une autre appli, au format GPX. Les arrêts et demi-tours n'y sont pas :
+   * on les retrouve en repassant les positions dans le tracker, comme si le camion refaisait le trajet.
+   */
+  private async importerGpx(texte: string): Promise<FicheTrace> {
+    const positions = lireGpx(texte);
+    if (positions.length < 2) throw new Error("Ce fichier GPX ne contient pas de trajet avec des heures.");
+    const e = new Enregistreur();
+    let avant = positions[0];
+    for (const p of positions) {
+      // Beaucoup d'applis n'écrivent rien tant que le téléphone ne bouge pas : un trou de plusieurs secondes
+      // entre deux points voisins est un arrêt. On le rend au tracker seconde par seconde, sur place.
+      const trou = p.horodatage - avant.horodatage;
+      if (trou >= 4000 && trou <= 3600000 && distance(avant, p) <= 15) {
+        for (let t = avant.horodatage + 1000; t < p.horodatage; t += 1000) e.ajouter({ ...avant, vitesse: 0, cap: null, horodatage: t });
+      }
+      e.ajouter(p);
+      avant = p;
+    }
+    e.terminer(positions[positions.length - 1].horodatage);
+    if (e.points.length < 2) throw new Error('La trace est vide.');
+    return this.ranger(positions[0].horodatage, e.points, { arrets: e.arrets, demiTours: e.demiTours, rues: [], distance: e.distance, passager: true });
+  }
+
+  private async ranger(
+    debut: number,
+    points: PointTrace[],
+    reste: { arrets: Arret[]; demiTours: DemiTour[]; rues: ChangementRue[]; distance: number; passager: boolean },
+  ): Promise<FicheTrace> {
     const ids = (await this.stockage.lire<string[]>(CLE_LISTE)) ?? [];
     let id = String(debut);
     for (let n = 2; ids.includes(id); n++) id = `${debut}-${n}`;
@@ -173,13 +206,13 @@ export class JournalTraces {
       fin,
       points: points.length,
       paquets: 0,
-      distance: Math.round(metres),
+      distance: Math.round(reste.distance),
       rejetees: 0,
-      arrets,
-      demiTours,
-      rues,
+      arrets: reste.arrets,
+      demiTours: reste.demiTours,
+      rues: reste.rues,
       majLe: fin,
-      passager: f.conducteur === 'collegue',
+      passager: reste.passager,
     };
     for (let i = 0; i < points.length; i += 500) {
       await this.stockage.ecrire(clePaquet(id, fiche.paquets), points.slice(i, i + 500).map(versLigne));

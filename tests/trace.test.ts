@@ -364,3 +364,81 @@ describe('ajout d\'une trace reçue', () => {
     ]);
   });
 });
+
+describe('trace GPX d\'une autre appli', () => {
+  const point = (s: number, y: number, extra = '') =>
+    `<trkpt lat="${(DEPART.lat + y / M_PAR_DEG_LAT).toFixed(7)}" lon="${DEPART.lon}"><ele>212</ele><time>2026-12-31T04:00:${String(s).padStart(2, '0')}Z</time>${extra}</trkpt>`;
+  const gpx = (points: string) => `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="autre appli"><trk><trkseg>${points}</trkseg></trk></gpx>`;
+
+  it('retrouve le trajet, la distance et un arrêt', async () => {
+    // 20 s à 6 m/s vers le nord, 12 s d'arrêt, 20 s à 6 m/s.
+    let lignes = '';
+    for (let s = 0; s < 20; s++) lignes += point(s, s * 6);
+    for (let s = 20; s < 32; s++) lignes += point(s, 114);
+    for (let s = 32; s < 52; s++) lignes += point(s, 114 + (s - 31) * 6);
+    const journal = new JournalTraces(new StockageMemoire());
+    const f = await journal.importer(gpx(lignes));
+    expect(f.debut).toBe(Date.parse('2026-12-31T04:00:00Z'));
+    expect(f.fin).toBe(Date.parse('2026-12-31T04:00:51Z'));
+    expect(f.distance).toBeGreaterThan(225);
+    expect(f.distance).toBeLessThan(240);
+    expect(f.arrets).toHaveLength(1);
+    expect((f.arrets[0].fin - f.arrets[0].debut) / 1000).toBeGreaterThanOrEqual(6);
+    expect(await journal.lister()).toHaveLength(1);
+  });
+
+  it('lit la vitesse et le cap quand le fichier les donne, dans un ordre d\'attributs quelconque', async () => {
+    const { lireGpx } = await import('../src/trace/gpx');
+    const positions = lireGpx(
+      gpx(
+        `<trkpt lon="5.7245" lat="45.1885"><time>2026-12-31T04:00:00Z</time><speed>7.5</speed><course>182.5</course><hdop>1.2</hdop></trkpt>` +
+          `<trkpt lat='45.1886' lon='5.7245'><time>2026-12-31T04:00:01Z</time><extensions><gpxtpx:speed>8</gpxtpx:speed></extensions></trkpt>`,
+      ),
+    );
+    expect(positions).toHaveLength(2);
+    expect(positions[0]).toMatchObject({ lat: 45.1885, lon: 5.7245, vitesse: 7.5, cap: 182.5, precision: 6 });
+    expect(positions[1]).toMatchObject({ vitesse: 8, cap: null, precision: 8 });
+  });
+
+  it('écarte les points sans heure, hors du globe ou qui remontent le temps', async () => {
+    const { lireGpx } = await import('../src/trace/gpx');
+    const positions = lireGpx(
+      gpx(
+        point(0, 0) +
+          `<trkpt lat="45.2" lon="5.7"></trkpt>` +
+          `<trkpt lat="95" lon="5.7"><time>2026-12-31T04:00:01Z</time></trkpt>` +
+          `<trkpt lat="abc" lon="5.7"><time>2026-12-31T04:00:02Z</time></trkpt>` +
+          point(3, 18) +
+          point(2, 12) +
+          `<trkpt lat="45.19" lon="5.72"/>`,
+      ),
+    );
+    expect(positions.map((p) => new Date(p.horodatage).getUTCSeconds())).toEqual([0, 3]);
+  });
+
+  it('refuse un GPX sans trajet', async () => {
+    const journal = new JournalTraces(new StockageMemoire());
+    await expect(journal.importer(gpx(''))).rejects.toThrow('GPX');
+    await expect(journal.importer('<gpx><wpt lat="45" lon="5"/></gpx>')).rejects.toThrow('GPX');
+  });
+});
+
+describe('trace GPX qui se tait à l\'arrêt', () => {
+  it('un trou de temps sur place est compté comme un arrêt, avec sa durée', async () => {
+    const p = (s: number, y: number) =>
+      `<trkpt lat="${(DEPART.lat + y / M_PAR_DEG_LAT).toFixed(7)}" lon="${DEPART.lon}"><time>${new Date(T0 + s * 1000).toISOString()}</time></trkpt>`;
+    let lignes = '';
+    for (let s = 0; s <= 20; s++) lignes += p(s, s * 6);
+    // Rien pendant 25 s : l'appli n'a rien écrit pendant que le camion collectait.
+    for (let s = 46; s <= 66; s++) lignes += p(s, 120 + (s - 45) * 6);
+    // Puis 40 s de trou, mais 600 m plus loin : un tunnel ou une coupure, pas un arrêt.
+    for (let s = 106; s <= 116; s++) lignes += p(s, 846 + (s - 106) * 6);
+    const journal = new JournalTraces(new StockageMemoire());
+    const f = await journal.importer(`<gpx><trk><trkseg>${lignes}</trkseg></trk></gpx>`);
+    expect(f.arrets).toHaveLength(1);
+    const duree = (f.arrets[0].fin - f.arrets[0].debut) / 1000;
+    expect(duree).toBeGreaterThanOrEqual(20);
+    expect(duree).toBeLessThanOrEqual(26);
+    expect(distance(f.arrets[0], { lat: DEPART.lat + 120 / M_PAR_DEG_LAT, lon: DEPART.lon })).toBeLessThan(4);
+  });
+});

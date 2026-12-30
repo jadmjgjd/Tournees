@@ -7,6 +7,7 @@ import urlCalcul from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { PMTiles, Protocol, type Source } from 'pmtiles';
 import { layers, namedFlavor } from '@protomaps/basemaps';
 import type { Position } from '../services/position';
+import { creerGlisse, ecartSigne } from './glisse';
 import { choisirRue, genreDeRoute, type RueTrouvee, type Troncon } from './rue';
 
 maplibregl.setWorkerUrl(new URL(urlCalcul, document.baseURI).href);
@@ -194,8 +195,11 @@ export interface ArretCarte {
 }
 
 export interface Carte {
-  /** Déplace le camion sur la carte. Si la carte le suit, elle se recentre et s'oriente dans le sens de la marche. */
-  montrerPosition(p: Position): void;
+  /**
+   * Donne la nouvelle position du camion. La flèche y glisse sans à-coup, et la carte avec elle si elle le suit.
+   * `fait` (de 0 à 1) est l'avancement sur le parcours à suivre, quand il y en a un : il glisse du même pas.
+   */
+  montrerPosition(p: Position, fait?: number): void;
   /** Retire le camion de la carte, quand on ne le suit plus. */
   cacherCamion(): void;
   /** Dessine le trajet enregistré et ses arrêts. La ligne est en [longitude, latitude]. */
@@ -318,7 +322,7 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
   carte.once('load', () => {
     carte.addImage('bac', pictoBac(), { pixelRatio: 2 });
     carte.addImage('pointe', pictoPointe(), { pixelRatio: 2 });
-    for (const nom of ['trace', 'arrets', 'virage', 'virage-pointe']) carte.addSource(nom, { type: 'geojson', data: rien });
+    for (const nom of ['trace', 'queue', 'arrets', 'virage', 'virage-pointe']) carte.addSource(nom, { type: 'geojson', data: rien });
     carte.addSource('parcours', { type: 'geojson', data: rien, lineMetrics: true });
 
     // Trait épais et rond, bordé de sombre : il se détache des rues claires comme des rues sombres.
@@ -329,6 +333,8 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
     carte.addLayer({ id: 'parcours', type: 'line', source: 'parcours', layout: arrondi, paint: { 'line-width': epaisseur, 'line-gradient': degrade(0) } });
     carte.addLayer({ id: 'trace-bord', type: 'line', source: 'trace', layout: arrondi, paint: { 'line-color': BORD, 'line-width': bord } });
     carte.addLayer({ id: 'trace', type: 'line', source: 'trace', layout: arrondi, paint: { 'line-color': ORANGE, 'line-width': epaisseur } });
+    // Le bout de trait qui relie le dernier point enregistré au camion : le trait suit la flèche sans à-coup.
+    carte.addLayer({ id: 'queue', type: 'line', source: 'queue', layout: arrondi, paint: { 'line-color': ORANGE, 'line-width': epaisseur } });
     // La flèche du prochain virage : blanche, par-dessus le trait orange.
     carte.addLayer({
       id: 'virage-bord',
@@ -412,8 +418,21 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
     '</svg>';
   const marqueur = new maplibregl.Marker({ element: point, rotationAlignment: 'map', pitchAlignment: 'viewport' });
   let pose = false;
+  /** La dernière position reçue du GPS. */
   let position: Position | null = null;
-  let capCarte = 0;
+
+  // ── Le mouvement. Le GPS ne donne qu'une position par seconde : entre deux, la flèche glisse de l'une
+  // à l'autre, image par image, et la carte avec elle. Rien ne saute, et la flèche ne recule jamais d'elle-même.
+  const glisse = creerGlisse();
+  let dernierePosition = 0;
+  let capCamera = 0;
+  let zoomCamera: number = ZOOMS[VUE_DEPART];
+  let pitchCamera: number = INCLINAISONS[VUE_DEPART];
+  let faitDepart = 0;
+  let faitArrivee = 0;
+  let faitAffiche = -1;
+  let boucle: number | null = null;
+  let derniereImage = 0;
 
   // ── Le suivi : la carte reste sur le camion tant qu'on ne la déplace pas à la main.
   let vue = VUE_DEPART;
@@ -423,6 +442,12 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
   const definirSuivi = (s: boolean) => {
     if (suivi === s) return;
     suivi = s;
+    if (s) {
+      // La carte reprend là où elle est, puis rejoint le camion en douceur.
+      capCamera = carte.getBearing();
+      zoomCamera = carte.getZoom();
+      pitchCamera = carte.getPitch();
+    }
     rappelSuivi?.(s);
   };
   const geste = (e: { originalEvent?: unknown }) => {
@@ -433,55 +458,98 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
   carte.on('dragstart', geste);
   carte.on('zoomstart', geste);
 
-  const cadrer = (anime: boolean) => {
-    if (!position) return;
-    const camera = {
-      center: [position.lon, position.lat] as [number, number],
-      zoom: ZOOMS[vue],
-      pitch: INCLINAISONS[vue],
-      bearing: capCarte,
-      // Le camion est placé dans le bas de la carte : on voit plus loin devant.
-      offset: [0, Math.round(conteneur.clientHeight * 0.2)] as [number, number],
-    };
-    // Mouvement régulier d'une position à la suivante : la carte glisse au lieu d'avancer par à-coups.
-    if (anime) carte.easeTo({ ...camera, duration: 950, easing: (x) => x, essential: true });
-    else carte.jumpTo(camera);
+  const SANS_MARGE = { top: 0, bottom: 0, left: 0, right: 0 };
+  /** Le camion est placé dans le bas de la carte : on voit plus loin devant. */
+  const margeSuivi = () => ({ ...SANS_MARGE, top: Math.round(conteneur.clientHeight * 0.4) });
+
+  const image = (t: number) => {
+    boucle = requestAnimationFrame(image);
+    // Trente images par seconde suffisent à l'œil, et ménagent la batterie.
+    const dt = t - derniereImage;
+    if (dt < 30) return;
+    derniereImage = t;
+    const ici = glisse.a(t);
+    if (!ici) return;
+    const k = 1 - Math.exp(-Math.min(dt, 200) / 200);
+    marqueur.setLngLat([ici.lon, ici.lat]).setRotation(ici.cap);
+    if (suivi) {
+      capCamera += ecartSigne(ici.cap, capCamera) * k;
+      zoomCamera += (ZOOMS[vue] - zoomCamera) * k;
+      pitchCamera += (INCLINAISONS[vue] - pitchCamera) * k;
+      carte.jumpTo({ center: [ici.lon, ici.lat], zoom: zoomCamera, pitch: pitchCamera, bearing: capCamera, padding: margeSuivi() });
+    }
+    if (chargee) {
+      const dernier = trace.ligne[trace.ligne.length - 1];
+      sourceDe('queue')?.setData(!parcours && dernier ? enLigne([dernier, [ici.lon, ici.lat]]) : rien);
+      if (parcours) {
+        const fait = faitDepart + (faitArrivee - faitDepart) * ici.u;
+        if (Math.abs(fait - faitAffiche) > 0.0002) {
+          faitAffiche = fait;
+          carte.setPaintProperty('parcours', 'line-gradient', degrade(fait));
+        }
+      }
+    }
+    // Tout est en place : on arrête de redessiner jusqu'à la prochaine position.
+    const pose_ = ici.u >= 1 && Math.abs(ecartSigne(ici.cap, capCamera)) < 0.3 && Math.abs(ZOOMS[vue] - zoomCamera) < 0.01 && Math.abs(INCLINAISONS[vue] - pitchCamera) < 0.1;
+    if (pose_ || !pose) {
+      cancelAnimationFrame(boucle);
+      boucle = null;
+    }
+  };
+  const animer = () => {
+    if (boucle === null && pose) {
+      derniereImage = performance.now() - 33;
+      boucle = requestAnimationFrame(image);
+    }
   };
 
   return {
-    montrerPosition(p) {
-      position = p;
+    montrerPosition(p, fait) {
+      const maintenant = performance.now();
       const roule = p.vitesse !== null && p.vitesse >= VITESSE_ROULE;
-      if (roule && p.cap !== null) capCarte = p.cap;
-      marqueur.setLngLat([p.lon, p.lat]).setRotation(capCarte);
-      if (!pose) {
-        marqueur.addTo(carte);
+      const cap = roule && p.cap !== null ? p.cap : null;
+      const premiere = !pose;
+      // Le temps entre deux positions donne la durée du glissement.
+      glisse.vers({ lon: p.lon, lat: p.lat, cap }, maintenant, premiere ? 0 : maintenant - dernierePosition);
+      dernierePosition = maintenant;
+      position = p;
+      if (fait !== undefined) {
+        faitDepart = faitAffiche < 0 ? fait : faitAffiche;
+        faitArrivee = fait;
+      }
+      if (premiere) {
+        const ici = glisse.a(maintenant)!;
+        marqueur.setLngLat([ici.lon, ici.lat]).setRotation(ici.cap).addTo(carte);
         pose = true;
-        if (suivi) cadrer(false);
-        return;
+        if (suivi) {
+          capCamera = ici.cap;
+          zoomCamera = ZOOMS[vue];
+          pitchCamera = INCLINAISONS[vue];
+          carte.jumpTo({ center: [ici.lon, ici.lat], zoom: zoomCamera, pitch: pitchCamera, bearing: capCamera, padding: margeSuivi() });
+        }
       }
       if (!suivi && roule && Date.now() - derniereAction >= RETOUR_AUTO_MS) definirSuivi(true);
-      if (suivi) cadrer(true);
+      animer();
     },
     cacherCamion() {
       marqueur.remove();
       pose = false;
       position = null;
+      glisse.oublier();
+      faitAffiche = -1;
+      if (chargee) sourceDe('queue')?.setData(rien);
     },
     montrerTrace(ligne, arrets) {
       trace = { ligne, arrets };
       if (chargee) dessinerTrace();
     },
     montrerParcours(ligne, fait = 0) {
-      const change = !parcours || !ligne || parcours.ligne !== ligne;
       parcours = ligne ? { ligne, fait } : null;
+      faitDepart = faitArrivee = fait;
+      faitAffiche = -1;
       if (!chargee) return;
-      if (change) {
-        dessinerParcours();
-        dessinerTrace();
-      } else if (parcours) {
-        carte.setPaintProperty('parcours', 'line-gradient', degrade(parcours.fait));
-      }
+      dessinerParcours();
+      dessinerTrace();
     },
     montrerVirage(ligne) {
       virage = ligne;
@@ -498,7 +566,7 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
     changerVue(pas) {
       vue = Math.max(0, Math.min(ZOOMS.length - 1, vue + pas));
       definirSuivi(true);
-      if (position) cadrer(true);
+      if (pose) animer();
       else carte.easeTo({ zoom: ZOOMS[vue], pitch: INCLINAISONS[vue], duration: 400 });
     },
     toutVoir() {
@@ -506,6 +574,8 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
       definirSuivi(false);
       const points = [...(parcours ? parcours.ligne : trace.ligne)];
       if (position) points.push([position.lon, position.lat]);
+      // La marge du suivi ne doit pas décaler la vue d'ensemble.
+      carte.setPadding(SANS_MARGE);
       if (points.length < 2) {
         carte.fitBounds([entete.minLon, entete.minLat, entete.maxLon, entete.maxLat], { bearing: 0, pitch: 0, duration: 600 });
         return;
@@ -519,7 +589,7 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
     },
     recentrer() {
       definirSuivi(true);
-      cadrer(true);
+      animer();
     },
     suit: () => suivi,
     surSuivi(rappel) {

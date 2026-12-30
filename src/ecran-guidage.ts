@@ -10,7 +10,7 @@ import type { ServiceEcran } from './services/ecran';
 import type { Position, ServicePosition } from './services/position';
 import type { ServiceVoix } from './services/voix';
 import type { FicheTrace, JournalTraces } from './trace/journal';
-import { distanceLisible } from './trace/trace';
+import { capVers, distanceLisible } from './trace/trace';
 import { demander, dire, el, fleche, heure, majInstruments, majPlaque, majVitesse } from './ui';
 
 /** Au-dessus de 5 km/h, celui qui conduit ne peut rien toucher. */
@@ -134,8 +134,15 @@ function surPosition(p: Position): void {
   majVitesse(p.vitesse);
   if (carte) {
     carte.verrouiller(guidageRoule());
-    carte.montrerPosition(p);
-    carte.montrerParcours(a.ligne, a.parcours.longueur > 0 ? e.d / a.parcours.longueur : 0);
+    // Tant que le camion suit le parcours, la flèche est posée sur la ligne et tournée dans son sens :
+    // les quelques mètres d'erreur du GPS ne la font pas flotter à côté de la rue.
+    let affichee = p;
+    if (!e.avantDepart && !e.horsParcours && !e.termine && e.ecart <= 25) {
+      const ici = positionA(a.parcours.points, e.d);
+      const devant = positionA(a.parcours.points, e.d + 6);
+      affichee = { ...p, lat: ici.lat, lon: ici.lon, cap: devant.d > ici.d ? capVers(ici, devant) : p.cap };
+    }
+    carte.montrerPosition(affichee, a.parcours.longueur > 0 ? e.d / a.parcours.longueur : 0);
     const cle = e.prochaine && !e.horsParcours && !e.avantDepart ? e.prochaine.manoeuvre.d : null;
     if (cle !== a.virageMontre) {
       a.virageMontre = cle;

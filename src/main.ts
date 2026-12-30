@@ -308,7 +308,11 @@ function surPosition(p: Position): void {
   if (!essai || essai.fin !== null || !enregistreur) return;
   noterPosition(essai, Date.now(), p.precision);
   const garde = enregistreur.ajouter(p);
-  if (garde) ligne.push([garde.lon, garde.lat]);
+  if (garde) {
+    ligne.push([garde.lon, garde.lat]);
+    // Le trait est redessiné à chaque point : il reste collé à la flèche.
+    if (ligne.length < 4000 || ligne.length % 3 === 0) dessinerTrace();
+  }
   // Quand le GPS ne donne ni vitesse ni cap, on prend ceux que le tracker a déduits du déplacement.
   const dernierPoint = enregistreur.points[enregistreur.points.length - 1];
   const complete: Position = { ...p, vitesse: p.vitesse ?? enregistreur.vitesse, cap: p.cap ?? garde?.c ?? dernierPoint?.c ?? null };

@@ -60,6 +60,19 @@ Demande du conducteur : « le plus important, c'est le détail des indications e
 
 Le conducteur trouvait le premier habillage « trop basique ». Refait plus rond et plus vivant : fond bleu nuit, rues épaisses, lettres Nunito, boutons comme des touches avec une tranche dessous, flèche du camion en relief, arrêts en petits bacs verts. La plaque de rue bleue et le trajet orange restent l'identité de l'appli. Détails en tête de `src/style.css`.
 
+### Fluidité et précision (30/12/2026, 22 h)
+
+- **Le déplacement glisse.** Le GPS donne une position par seconde ; la flèche va de l'une à l'autre image par image (`src/carte/glisse.ts`), et la carte avec elle. Trente images par seconde, et plus rien n'est redessiné quand le camion est à l'arrêt, pour ménager la batterie. La flèche ne devine pas la suite : elle ne dépasse jamais la dernière position connue, donc ne recule jamais.
+- **En guidage, la flèche est posée sur la ligne** du parcours tant que le camion le suit (à moins de 25 m) : l'erreur du GPS ne la fait pas flotter à côté de la rue. Hors parcours, elle montre la position brute.
+- **En enregistrement**, le trait orange est relié à la flèche à chaque image.
+- La phrase du conducteur était coupée (« le plus précis possible, mais sans… ») : à lui redemander.
+
+### Dépannage pour la tournée du 31/12
+
+L'appli n'étant pas encore en ligne, le conducteur enregistre sa tournée du 31/12 avec une appli GPS de l'App Store (Open GPX Tracker), qui exporte un fichier GPX. « Ajouter une trace reçue » lit maintenant le GPX (`src/trace/gpx.ts`) : les positions repassent dans le tracker, qui retrouve arrêts et demi-tours. Un trou de plusieurs secondes entre deux points voisins est compté comme un arrêt, car beaucoup d'applis n'écrivent rien à l'arrêt. Les noms de rues ne sont pas dans un GPX : ils viendront de la carte.
+
+Une page faite dans Claude ne peut pas servir de dépannage : la position du téléphone n'y est pas accessible.
+
 ### Règle de sécurité retenue
 
 Au début d'un enregistrement, l'appli demande « Qui conduit ? ». Si c'est le conducteur lui-même, aucun bouton ni geste sur la carte ne répond au-dessus de 5 km/h. Si c'est un collègue, tout reste utilisable.
@@ -97,7 +110,8 @@ Vérifié dans l'espace de travail (Chrome sans écran, carte d'essai fabriquée
 - trajet simulé (ligne droite, arrêt, demi-tour) : distance, arrêt et demi-tour retrouvés ; bandeau du nom de rue ; vues ; verrouillage des boutons en roulant ; retour automatique sur le camion ;
 - appli fermée en plein enregistrement puis rouverte : l'enregistrement reprend seul, sans perte ;
 - trace reçue en fichier, puis guidage dessus en accéléré jusqu'à « Tournée terminée » : chaque consigne porte le bon nom de rue ;
-- 70 tests automatiques.
+- la flèche est dessinée à une trentaine d'endroits différents en deux secondes, pour deux positions du GPS ;
+- 86 tests automatiques.
 
 Pas encore vérifié, parce que seul un vrai iPhone peut le dire :
 

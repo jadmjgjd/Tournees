@@ -57,9 +57,25 @@ resultat.pendantArret = await texte('#instruments');
 await page.click('#b-tout');
 await pause(900);
 resultat.recentrerVisible = (await texte('#b-recentrer')) !== null;
-await pause(4500);
-x += 3;
-await rouler(14, -1);
+// Le camion repart alors que la carte ne le suit pas : on compte à combien d'endroits différents
+// la flèche est dessinée en deux secondes. Deux positions du GPS, mais des dizaines d'images.
+const [places] = await Promise.all([
+  page.evaluate(async () => {
+    const fleche = document.querySelector('.ma-position');
+    const vues = new Set();
+    const fin = performance.now() + 2200;
+    while (performance.now() < fin) {
+      const r = fleche.getBoundingClientRect();
+      vues.add(`${Math.round(r.left * 10)},${Math.round(r.top * 10)}`);
+      await new Promise((ok) => setTimeout(ok, 35));
+    }
+    return vues.size;
+  }),
+  rouler(2, -1),
+]);
+resultat.placesDeLaFlecheEnDeuxSecondes = places;
+await pause(3500);
+await rouler(12, -1);
 resultat.retourAuto = (await texte('#b-recentrer')) === null;
 resultat.apresDemiTour = await texte('#instruments');
 
