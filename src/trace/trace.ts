@@ -30,6 +30,31 @@ export interface DemiTour {
   lon: number;
 }
 
+/** Les sortes d'endroits qu'on peut marquer d'un toucher pendant un enregistrement. */
+export const TYPES_MARQUE = {
+  collecte: 'Point de collecte',
+  'marche-arriere': 'Marche arrière',
+  'demi-tour': 'Demi-tour ici',
+  danger: 'Attention, passage difficile',
+  vidage: 'Vidage',
+  gaz: 'Gaz',
+} as const;
+export type TypeMarque = keyof typeof TYPES_MARQUE | 'autre';
+
+/** Un endroit marqué à la main : ce que le GPS seul ne peut pas savoir. */
+export interface Marque {
+  t: number;
+  lat: number;
+  lon: number;
+  type: TypeMarque;
+  /** Un mot libre, pour les marques venues d'une autre appli. */
+  note?: string;
+}
+
+export function texteMarque(m: { type: TypeMarque; note?: string }): string {
+  return m.type === 'autre' ? m.note || 'Repère' : TYPES_MARQUE[m.type];
+}
+
 /** À partir de l'instant t, le camion est dans cette rue (null : rue inconnue). */
 export interface ChangementRue {
   t: number;
@@ -89,6 +114,8 @@ export interface EtatEnregistreur {
   demiTours: DemiTour[];
   /** Les rues traversées, dans l'ordre. Absent des traces enregistrées avant cette fonction. */
   rues?: ChangementRue[];
+  /** Les endroits marqués à la main. */
+  marques?: Marque[];
   distance: number;
   rejetees: number;
 }
@@ -98,6 +125,7 @@ export class Enregistreur implements EtatEnregistreur {
   arrets: Arret[] = [];
   demiTours: DemiTour[] = [];
   rues: ChangementRue[] = [];
+  marques: Marque[] = [];
   /** Distance parcourue en mètres. */
   distance = 0;
   /** Positions ignorées parce que trop imprécises. */
@@ -120,6 +148,7 @@ export class Enregistreur implements EtatEnregistreur {
     e.arrets = etat.arrets;
     e.demiTours = etat.demiTours;
     e.rues = etat.rues ?? [];
+    e.marques = etat.marques ?? [];
     e.distance = etat.distance;
     e.rejetees = etat.rejetees;
     return e;
@@ -185,6 +214,15 @@ export class Enregistreur implements EtatEnregistreur {
     };
     this.points.push(point);
     return point;
+  }
+
+  /** Marque l'endroit où se trouve le camion. Rend null si aucune position n'est encore connue. */
+  marquer(t: number, type: TypeMarque): Marque | null {
+    const ici = this.brut;
+    if (!ici) return null;
+    const marque: Marque = { t, lat: Math.round(ici.lat * 1e6) / 1e6, lon: Math.round(ici.lon * 1e6) / 1e6, type };
+    this.marques.push(marque);
+    return marque;
   }
 
   /** Note la rue où se trouve le camion. Seuls les changements sont gardés. */

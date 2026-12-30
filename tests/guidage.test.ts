@@ -275,3 +275,45 @@ describe('Guidage', () => {
     expect(fin.horsParcours).toBe(false);
   });
 });
+
+describe('endroits marqués à la main', () => {
+  /** Est 300 m, avec une marche arrière marquée vers 200 m. */
+  function tourneeMarquee(): Parcours {
+    const t = new Tournee().rouler(200, 90);
+    t.e.marquer(t.t, 'marche-arriere');
+    t.rouler(100, 90);
+    t.e.terminer(t.t);
+    return construireParcours(t.e.points, t.e.arrets, t.e.rues, t.e.marques);
+  }
+
+  it('sont replacés sur le parcours, avec leur texte', () => {
+    const p = tourneeMarquee();
+    expect(p.marques).toHaveLength(1);
+    expect(p.marques[0].texte).toBe('Marche arrière');
+    expect(p.marques[0].d).toBeGreaterThan(190);
+    expect(p.marques[0].d).toBeLessThan(212);
+  });
+
+  it('sont rappelés à l\'approche, puis oubliés une fois passés', () => {
+    const p = tourneeMarquee();
+    const g = new Guidage(p);
+    const { etats } = suivre(g, p, 0, p.longueur, T0);
+    expect(etats[0].marque).toBeNull();
+    const avant = etats.find((e) => e.d > 110)!;
+    expect(avant.marque?.texte).toBe('Marche arrière');
+    expect(avant.marque!.distance).toBeGreaterThan(60);
+    expect(avant.marque!.distance).toBeLessThan(110);
+    const dessus = etats.find((e) => e.d > p.marques[0].d + 4)!;
+    expect(dessus.marque?.distance).toBe(0);
+    const apres = etats.find((e) => e.d > p.marques[0].d + 30)!;
+    expect(apres.marque).toBeNull();
+  });
+
+  it('ne sont pas rappelés quand le camion est hors du parcours', () => {
+    const p = tourneeMarquee();
+    const g = new Guidage(p);
+    const debut = suivre(g, p, 0, 120, T0);
+    const hors = suivre(g, p, 120, 160, debut.t, { est: 0, nord: 90 });
+    expect(hors.etats[hors.etats.length - 1].marque).toBeNull();
+  });
+});

@@ -354,6 +354,40 @@ button:focus-visible {
   font-size: 28px;
 }
 
+/* Les boutons en forme de pilule posés sur la carte. */
+.pilule {
+  position: absolute;
+  z-index: 2;
+  min-height: 0;
+  padding: 11px 16px;
+  border-radius: 999px;
+  background: var(--tableau);
+  box-shadow:
+    0 4px 0 var(--tranche),
+    0 6px 14px rgb(0 0 0 / 0.35);
+  font-size: 16px;
+  font-weight: 800;
+}
+
+/* « Marquer ici » : au-dessus du cadran de vitesse, sous le pouce gauche. */
+#b-marquer {
+  left: 10px;
+  bottom: 106px;
+  color: var(--soleil);
+}
+
+/* Un endroit marqué qui approche : une étiquette jaune sous la consigne. */
+#consigne-marque {
+  margin: 8px 0 0;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--soleil);
+  box-shadow: 0 6px 14px rgb(0 0 0 / 0.4);
+  color: #2b1c00;
+  font-size: 18px;
+  font-weight: 900;
+}
+
 /* La vitesse du camion : un cadran rond, en bas à gauche. */
 #vitesse {
   position: absolute;
@@ -469,6 +503,18 @@ button:focus-visible {
   pointer-events: none;
 }
 
+/* L'échelle de la carte, aux couleurs de l'appli. Elle n'a pas de sens sur une carte inclinée : cachée en route. */
+.maplibregl-ctrl-scale {
+  border-color: var(--discret) !important;
+  background: rgb(15 21 36 / 0.7) !important;
+  color: var(--texte) !important;
+  font: 700 12px/1.4 'Nunito', sans-serif !important;
+}
+
+body.en-route .maplibregl-ctrl-scale {
+  display: none;
+}
+
 /* La mention de la carte : un petit « i » en bas à droite. */
 .maplibregl-ctrl-bottom-right .maplibregl-ctrl {
   margin: 0 12px 14px 0;
@@ -535,21 +581,14 @@ main {
 }
 
 .paire,
-.trio {
+.grille {
   display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
 
-.paire {
-  grid-template-columns: 1fr 1fr;
-}
-
-.trio {
-  grid-template-columns: repeat(3, 1fr);
-}
-
 .paire button,
-.trio button {
+.grille button {
   min-height: 52px;
   padding: 8px 6px;
   border-radius: 16px;
@@ -765,6 +804,28 @@ li[data-etat='alerte'] .voyant::before {
 
 .carton p:empty {
   display: none;
+}
+
+.carton .grille button {
+  min-height: 64px;
+}
+
+#champ {
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 16px;
+  border: 3px solid var(--trait);
+  border-radius: 16px;
+  background: var(--fond-bas);
+  color: var(--texte);
+  font: inherit;
+  font-size: 21px;
+  font-weight: 800;
+}
+
+#champ:focus {
+  border-color: var(--gilet);
+  outline: none;
 }
 
 /* ── La carte en plein écran : pendant un enregistrement ou un guidage ── */

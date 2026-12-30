@@ -442,3 +442,79 @@ describe('trace GPX qui se tait à l\'arrêt', () => {
     expect(distance(f.arrets[0], { lat: DEPART.lat + 120 / M_PAR_DEG_LAT, lon: DEPART.lon })).toBeLessThan(4);
   });
 });
+
+describe('marques et nom d\'une tournée', () => {
+  it('marque l\'endroit où se trouve le camion', () => {
+    const e = new Enregistreur();
+    expect(e.marquer(T0, 'danger')).toBeNull();
+    const c = new Camion(e).rouler(10, 6, 0);
+    const m = e.marquer(c.t, 'marche-arriere');
+    expect(m).toMatchObject({ t: c.t, type: 'marche-arriere' });
+    expect(distance(m!, { lat: c.lat, lon: c.lon })).toBeLessThan(1);
+    expect(e.marques).toHaveLength(1);
+  });
+
+  it('les marques et le nom font l\'aller-retour par un fichier', async () => {
+    const journal = new JournalTraces(new StockageMemoire());
+    const e = new Enregistreur();
+    const c = new Camion(e).rouler(20, 6, 0);
+    e.marquer(c.t, 'vidage');
+    c.rouler(20, 6, 90);
+    e.terminer(c.t);
+    const origine = await journal.creer(T0);
+    await journal.ajouter(origine, e.points.slice(0), e, c.t);
+    await journal.clore(origine, c.t);
+    await journal.renommer(origine, '  Tournée   7, lundi ');
+    expect((await journal.lister())[0].nom).toBe('Tournée 7, lundi');
+
+    const { texte } = await journal.exporter(origine);
+    const copie = await new JournalTraces(new StockageMemoire()).importer(texte);
+    expect(copie.nom).toBe('Tournée 7, lundi');
+    expect(copie.marques).toHaveLength(1);
+    expect(copie.marques![0]).toMatchObject({ type: 'vidage', t: e.marques[0].t });
+  });
+
+  it('un nom vide enlève le nom', async () => {
+    const journal = new JournalTraces(new StockageMemoire());
+    const f = await journal.creer(T0);
+    await journal.renommer(f, 'Essai');
+    await journal.renommer(f, '   ');
+    expect((await journal.lister())[0].nom).toBeUndefined();
+  });
+
+  it('une marque de type inconnu dans un fichier devient un simple repère', async () => {
+    const journal = new JournalTraces(new StockageMemoire());
+    const f = await journal.importer(
+      JSON.stringify({
+        format: 'tournees-trace',
+        version: 1,
+        debut: '2026-12-31T04:00:00.000Z',
+        points: [
+          [0, 45.1885, 5.7245, 5, 6, 90],
+          [1, 45.1885, 5.7246, 5, 6, 90],
+        ],
+        marques: [
+          { s: 1, lat: 45.1885, lon: 5.7246, type: 'constructor', note: '  portail vert  ' },
+          { s: 1, lat: 999, lon: 5, type: 'gaz' },
+          { s: 0, lat: 45.1885, lon: 5.7245, type: 'gaz' },
+        ],
+      }),
+    );
+    expect(f.marques).toEqual([
+      { t: f.debut + 1000, lat: 45.1885, lon: 5.7246, type: 'autre', note: 'portail vert' },
+      { t: f.debut, lat: 45.1885, lon: 5.7245, type: 'gaz' },
+    ]);
+  });
+
+  it('les repères d\'un GPX deviennent des marques', async () => {
+    const journal = new JournalTraces(new StockageMemoire());
+    const f = await journal.importer(
+      `<gpx><wpt lat="45.1886" lon="5.7245"><time>2026-12-31T04:00:05Z</time><name>Bac caché</name></wpt><wpt lon="5.7245" lat="45.1887"/>` +
+        `<trk><trkseg><trkpt lat="45.1885" lon="5.7245"><time>2026-12-31T04:00:00Z</time></trkpt><trkpt lat="45.1890" lon="5.7245"><time>2026-12-31T04:00:09Z</time></trkpt></trkseg></trk></gpx>`,
+    );
+    expect(f.marques).toEqual([
+      { t: Date.parse('2026-12-31T04:00:05Z'), lat: 45.1886, lon: 5.7245, type: 'autre', note: 'Bac caché' },
+      { t: f.debut, lat: 45.1887, lon: 5.7245, type: 'autre' },
+    ]);
+  });
+});

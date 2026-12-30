@@ -39,6 +39,8 @@
           <span id="consigne-suite-fleche"></span>
           <span id="consigne-suite-rue"></span>
         </div>
+        <!-- Un endroit marqué à la main qui approche. -->
+        <p id="consigne-marque" hidden></p>
       </div>
 
       <div id="vues" hidden>
@@ -53,6 +55,8 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M7 9l1.2 11h7.6L17 9M10 12.5v4M14 12.5v4" /></svg>
         </button>
       </div>
+
+      <button id="b-marquer" type="button" class="pilule" hidden>Marquer ici</button>
 
       <div id="vitesse" hidden>
         <strong id="vitesse-valeur">0</strong>
@@ -126,7 +130,7 @@
         <li id="c-gps" data-etat="attente">
           <span class="voyant" aria-hidden="true"></span>
           <div>
-            <strong><span class="long">Position GPS</span><span class="court">GPS</span></strong>
+            <strong><span class="long">Position GPS</span><span id="gps-court" class="court">GPS</span></strong>
             <span class="detail">Lance un enregistrement pour la tester.</span>
           </div>
         </li>
@@ -162,8 +166,17 @@
       <div class="carton" role="dialog" aria-modal="true" aria-labelledby="confirmation-titre">
         <h2 id="confirmation-titre"></h2>
         <p id="confirmation-texte"></p>
+        <input id="champ" type="text" maxlength="60" autocomplete="off" aria-labelledby="confirmation-titre" hidden />
         <button id="b-oui" type="button" class="principal"></button>
         <button id="b-non" type="button"></button>
+      </div>
+    </div>
+
+    <div id="marques" class="voile" hidden>
+      <div class="carton" role="dialog" aria-modal="true" aria-labelledby="marques-titre">
+        <h2 id="marques-titre">Qu'y a-t-il ici ?</h2>
+        <div id="choix-marques" class="grille"></div>
+        <button id="b-marque-annuler" type="button">Annuler</button>
       </div>
     </div>
 

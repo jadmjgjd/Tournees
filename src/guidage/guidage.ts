@@ -18,6 +18,8 @@ export const REGLAGES_GUIDAGE = {
   zoneDepart: 300,
   /** La consigne suivante est montrée d'avance si elle vient moins de 200 m après la prochaine. */
   enchainement: 200,
+  /** Un endroit marqué à la main est rappelé à partir de 120 m avant, et jusqu'à 15 m après. */
+  rappelMarque: 120,
   /** À moins de 20 m de la fin, la tournée est terminée. */
   arrivee: 20,
 } as const;
@@ -45,6 +47,8 @@ export interface EtatGuidage {
   /** Secondes restantes, d'après la durée de l'enregistrement. */
   resteS: number;
   arretsRestants: number;
+  /** L'endroit marqué à la main qui approche, s'il y en a un. */
+  marque: { texte: string; distance: number; d: number } | null;
   /** Mètres de parcours sautés depuis le début (rejoint plus loin sans être passé partout). */
   saute: number;
   termine: boolean;
@@ -161,6 +165,11 @@ export class Guidage {
       reste: Math.max(0, P.longueur - this.d),
       resteS: Math.max(0, P.dureeS - positionA(P.points, this.d).t),
       arretsRestants: P.arrets.filter((a) => a.d > this.d + 5).length,
+      marque: (() => {
+        if (!sur || this.termine) return null;
+        const m = P.marques.find((x) => x.d > this.d - 15 && x.d - this.d <= R.rappelMarque);
+        return m ? { texte: m.texte, distance: Math.max(0, m.d - this.d), d: m.d } : null;
+      })(),
       saute: Math.round(this.saute),
       termine: this.termine,
     };

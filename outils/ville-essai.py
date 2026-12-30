@@ -101,6 +101,8 @@ def immeubles():
 
 
 PARCS = {(2, 6), (6, 2), (6, 3)}
+REPERES = [("Parc Paul Mistral", "park", (2, 6)), ("Jardin de Ville", "park", (6, 2)), ("École Ampère", "school", (3, 3)),
+           ("Stade Lesdiguières", "stadium", (4, 6)), ("Supermarché", "supermarket", (3, 5)), ("Mairie", "townhall", (5, 4))]
 
 
 def parcs():
@@ -171,6 +173,17 @@ def tuile(z, tx, ty, donnees):
     if traits:
         couches.append({"name": "roads", "features": traits})
 
+    if z >= 14:
+        lieux = []
+        for nom, genre, (i, j) in donnees["reperes"]:
+            x0, y0 = croisement(i, j)
+            x1, y1 = croisement(i + 1, j + 1)
+            ou = Point(vers_tuile([((x0 + x1) / 2, (y0 + y1) / 2)], z, tx, ty)[0])
+            if 0 <= ou.x < ETENDUE and 0 <= ou.y < ETENDUE:
+                lieux.append({"geometry": ou, "properties": {"kind": genre, "name": nom, "min_zoom": 14}})
+        if lieux:
+            couches.append({"name": "pois", "features": lieux})
+
     ville = Point(vers_tuile([(0, 0)], z, tx, ty)[0])
     if 0 <= ville.x < ETENDUE and 0 <= ville.y < ETENDUE:
         couches.append({"name": "places", "features": [{"geometry": ville, "properties": {
@@ -180,7 +193,7 @@ def tuile(z, tx, ty, donnees):
 
 
 def ecrire_carte(sortie):
-    donnees = {"rues": rues(), "immeubles": immeubles(), "parcs": parcs(), "riviere": riviere()}
+    donnees = {"rues": rues(), "immeubles": immeubles(), "parcs": parcs(), "riviere": riviere(), "reperes": REPERES}
     ouest, sud = vers_geo(-DEMI - 150, -DEMI - 150)
     est, nord = vers_geo(DEMI + 150, DEMI + 200)
     tuiles = []
@@ -202,7 +215,7 @@ def ecrire_carte(sortie):
              "min_lon_e7": e7(ouest), "min_lat_e7": e7(sud), "max_lon_e7": e7(est), "max_lat_e7": e7(nord),
              "center_zoom": 14, "center_lon_e7": e7(CENTRE[0]), "center_lat_e7": e7(CENTRE[1])},
             {"name": "Ville d'essai", "attribution": "Carte d'essai fabriquée", "vector_layers": [
-                {"id": c, "fields": {}} for c in ("earth", "water", "landuse", "buildings", "roads", "places")]},
+                {"id": c, "fields": {}} for c in ("earth", "water", "landuse", "buildings", "roads", "pois", "places")]},
         )
     print(f"{len(tuiles)} tuiles écrites dans {sortie}")
 
@@ -270,11 +283,16 @@ def ecrire_trace(sortie):
     distance = 0.0
     for a, b in zip(points, points[1:]):
         distance += math.hypot((b[2] - a[2]) * M_LON, (b[1] - a[1]) * M_LAT)
+    def marque(part, sorte):
+        p = points[int(len(points) * part)]
+        return {"s": p[0], "lat": p[1], "lon": p[2], "type": sorte}
+
+    marques = [marque(0.34, "marche-arriere"), marque(0.52, "danger")]
     trace = {
-        "format": "tournees-trace", "version": 1, "debut": "2026-12-31T04:00:00.000Z",
+        "format": "tournees-trace", "version": 1, "nom": "Tournée d'essai", "debut": "2026-12-31T04:00:00.000Z",
         "dureeS": round(t, 1), "distanceM": round(distance), "conducteur": "collegue",
         "colonnes": ["s", "lat", "lon", "precisionM", "vitesseMs", "cap"],
-        "points": points, "arrets": arrets, "demiTours": demi_tours, "rues": noms,
+        "points": points, "arrets": arrets, "demiTours": demi_tours, "rues": noms, "marques": marques,
     }
     with open(sortie, "w", encoding="utf-8") as fichier:
         json.dump(trace, fichier, ensure_ascii=False)

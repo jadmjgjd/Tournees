@@ -3,8 +3,8 @@
 // Les traces restent sur le téléphone ; elles n'en sortent que si le conducteur les envoie lui-même.
 
 import type { Stockage } from '../services/stockage';
-import { estGpx, lireGpx } from './gpx';
-import { Enregistreur, distance, nomFichier, type Arret, type ChangementRue, type DemiTour, type EtatEnregistreur, type PointTrace } from './trace';
+import { estGpx, lireGpx, lireReperesGpx } from './gpx';
+import { Enregistreur, TYPES_MARQUE, distance, nomFichier, type Arret, type ChangementRue, type DemiTour, type EtatEnregistreur, type Marque, type PointTrace, type TypeMarque } from './trace';
 
 export interface FicheTrace {
   id: string;
@@ -19,6 +19,10 @@ export interface FicheTrace {
   demiTours: DemiTour[];
   /** Les rues traversées, dans l'ordre. Absent des traces enregistrées avant cette fonction. */
   rues?: ChangementRue[];
+  /** Les endroits marqués à la main. */
+  marques?: Marque[];
+  /** Le nom donné à la tournée. Sans nom, on affiche sa date. */
+  nom?: string;
   majLe: number;
   /** Vrai si un collègue conduisait pendant l'enregistrement. */
   passager?: boolean;
@@ -78,7 +82,15 @@ export class JournalTraces {
     fiche.arrets = etat.arrets;
     fiche.demiTours = etat.demiTours;
     fiche.rues = etat.rues ?? [];
+    fiche.marques = etat.marques ?? [];
     fiche.majLe = t;
+    await this.stockage.ecrire(cleFiche(fiche.id), fiche);
+  }
+
+  async renommer(fiche: FicheTrace, nom: string): Promise<void> {
+    const propre = nom.trim().replace(/\s+/g, ' ').slice(0, 60);
+    if (propre) fiche.nom = propre;
+    else delete fiche.nom;
     await this.stockage.ecrire(cleFiche(fiche.id), fiche);
   }
 
@@ -162,9 +174,20 @@ export class JournalTraces {
       const t = ms(r.s);
       if (t !== null) rues.push({ t, nom: typeof r.nom === 'string' ? r.nom.slice(0, 120) : null });
     }
+    const marques: Marque[] = [];
+    for (const m of liste(f.marques)) {
+      const t = ms(m.s);
+      const lat = nombre(m.lat, -90, 90);
+      const lon = nombre(m.lon, -180, 180);
+      if (t === null || lat === null || lon === null) continue;
+      // Object.hasOwn, et non « in » : un fichier ne doit pas pouvoir faire passer « constructor » pour un type connu.
+      const type: TypeMarque = typeof m.type === 'string' && Object.hasOwn(TYPES_MARQUE, m.type) ? (m.type as TypeMarque) : 'autre';
+      marques.push({ t, lat, lon, type, ...(typeof m.note === 'string' && m.note.trim() ? { note: m.note.trim().slice(0, 60) } : {}) });
+    }
     let metres = 0;
     for (let i = 1; i < points.length; i++) metres += distance(points[i - 1], points[i]);
-    return this.ranger(debut, points, { arrets, demiTours, rues, distance: metres, passager: f.conducteur === 'collegue' });
+    const nom = typeof f.nom === 'string' ? f.nom.trim().slice(0, 60) : '';
+    return this.ranger(debut, points, { arrets, demiTours, rues, marques, nom, distance: metres, passager: f.conducteur === 'collegue' });
   }
 
   /**
@@ -188,13 +211,15 @@ export class JournalTraces {
     }
     e.terminer(positions[positions.length - 1].horodatage);
     if (e.points.length < 2) throw new Error('La trace est vide.');
-    return this.ranger(positions[0].horodatage, e.points, { arrets: e.arrets, demiTours: e.demiTours, rues: [], distance: e.distance, passager: true });
+    // Les repères posés dans l'autre appli deviennent des marques.
+    const marques = lireReperesGpx(texte, positions[0].horodatage);
+    return this.ranger(positions[0].horodatage, e.points, { arrets: e.arrets, demiTours: e.demiTours, rues: [], marques, nom: '', distance: e.distance, passager: true });
   }
 
   private async ranger(
     debut: number,
     points: PointTrace[],
-    reste: { arrets: Arret[]; demiTours: DemiTour[]; rues: ChangementRue[]; distance: number; passager: boolean },
+    reste: { arrets: Arret[]; demiTours: DemiTour[]; rues: ChangementRue[]; marques: Marque[]; nom: string; distance: number; passager: boolean },
   ): Promise<FicheTrace> {
     const ids = (await this.stockage.lire<string[]>(CLE_LISTE)) ?? [];
     let id = String(debut);
@@ -211,6 +236,8 @@ export class JournalTraces {
       arrets: reste.arrets,
       demiTours: reste.demiTours,
       rues: reste.rues,
+      marques: reste.marques,
+      ...(reste.nom ? { nom: reste.nom } : {}),
       majLe: fin,
       passager: reste.passager,
     };
@@ -233,6 +260,7 @@ export class JournalTraces {
     const contenu = {
       format: 'tournees-trace',
       version: 1,
+      ...(fiche.nom ? { nom: fiche.nom } : {}),
       debut: new Date(fiche.debut).toISOString(),
       dureeS: s(fiche.fin ?? fiche.majLe),
       distanceM: fiche.distance,
@@ -242,6 +270,7 @@ export class JournalTraces {
       arrets: fiche.arrets.map((a) => ({ debutS: s(a.debut), finS: s(a.fin), lat: a.lat, lon: a.lon })),
       demiTours: fiche.demiTours.map((d) => ({ s: s(d.t), lat: d.lat, lon: d.lon })),
       rues: (fiche.rues ?? []).map((r) => ({ s: s(r.t), nom: r.nom })),
+      marques: (fiche.marques ?? []).map((m) => ({ s: s(m.t), lat: m.lat, lon: m.lon, type: m.type, ...(m.note ? { note: m.note } : {}) })),
     };
     return { nom: nomFichier(fiche.debut), texte: JSON.stringify(contenu) };
   }

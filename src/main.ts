@@ -21,8 +21,8 @@ import { PositionNavigateur, type ErreurPosition, type Position } from './servic
 import { StockageIndexedDB } from './services/stockage';
 import { VoixNavigateur, type EtatVoix } from './services/voix';
 import { JournalTraces, type FicheTrace } from './trace/journal';
-import { Enregistreur, distanceLisible, dureeLisible } from './trace/trace';
-import { chrono, deux, demander, dire, el, heure, installee, majInstruments, majPlaque, majVitesse, mo, resumeTrace, voyant } from './ui';
+import { Enregistreur, distanceLisible, dureeLisible, texteMarque } from './trace/trace';
+import { choisirMarque, chrono, deux, demander, demanderTexte, dire, el, heure, installee, majInstruments, majPlaque, majVitesse, mo, pluriel, resumeTrace, voyant } from './ui';
 
 const NOM_CARTE = 'grenoble';
 const URL_CARTE: string = import.meta.env.VITE_CARTE_URL ?? 'carte/grenoble.pmtiles';
@@ -193,8 +193,25 @@ el.bCarte.addEventListener('click', async () => {
 
 function dessinerTrace(): void {
   if (guidageEnCours()) return;
-  carte?.montrerTrace(ligne, (enregistreur ?? ficheTrace)?.arrets ?? []);
+  const source = enregistreur ?? ficheTrace;
+  carte?.montrerTrace(ligne, source?.arrets ?? []);
+  carte?.montrerMarques((source?.marques ?? []).map((m) => ({ lat: m.lat, lon: m.lon, texte: texteMarque(m) })));
 }
+
+// Marquer l'endroit où l'on est : ce que le GPS ne peut pas savoir (une marche arrière, un passage difficile…).
+el.bMarquer.addEventListener('click', async () => {
+  if (refuseEnRoulant() || !enCours() || !enregistreur) return;
+  const type = await choisirMarque();
+  if (!type || !enregistreur) return;
+  const marque = enregistreur.marquer(Date.now(), type);
+  if (!marque) {
+    dire('Pas encore de position : réessaie dans un instant.');
+    return;
+  }
+  dire(`Marqué : ${texteMarque(marque)}.`);
+  dessinerTrace();
+  void ecrire();
+});
 
 // ───────── Voix ─────────
 
@@ -325,7 +342,9 @@ function surPosition(p: Position): void {
     if (carte.suit()) enregistreur.noterRue(p.horodatage, majPlaque(carte, suiviRue));
   }
   const n = essai.positions;
-  voyant('c-gps', 'ok', `Précision ± ${Math.round(p.precision)} m, ${n} position${n > 1 ? 's reçues' : ' reçue'}.`);
+  // La qualité du signal reste sous les yeux : au-delà de 20 m, les arrêts sont moins bien placés.
+  el.gpsCourt.textContent = `GPS ±${Math.round(p.precision)} m`;
+  voyant('c-gps', p.precision <= 20 ? 'ok' : 'alerte', `Précision ± ${Math.round(p.precision)} m, ${n} position${n > 1 ? 's reçues' : ' reçue'}.`);
   if (n === 1) void ecrire();
 }
 
@@ -359,6 +378,7 @@ async function demarrer(reprise?: { essai: EtatEssai; fiche: FicheTrace }): Prom
       arrets: ficheTrace.arrets,
       demiTours: ficheTrace.demiTours,
       rues: ficheTrace.rues ?? [],
+      marques: ficheTrace.marques ?? [],
       distance: ficheTrace.distance,
       rejetees: ficheTrace.rejetees,
     });
@@ -383,6 +403,7 @@ async function demarrer(reprise?: { essai: EtatEssai; fiche: FicheTrace }): Prom
   el.bCopier.disabled = true;
   majVitesse(null);
   el.vitesse.hidden = false;
+  el.bMarquer.hidden = false;
   majStats();
   el.bEssai.textContent = "Arrêter l'enregistrement";
   el.bEssai.classList.replace('principal', 'arret');
@@ -419,6 +440,8 @@ async function arreter(): Promise<void> {
   document.body.classList.remove('en-route');
   el.rue.hidden = true;
   el.vitesse.hidden = true;
+  el.bMarquer.hidden = true;
+  el.gpsCourt.textContent = 'GPS';
   el.bRecentrer.hidden = true;
   dessinerTrace();
   montrerResultat('Enregistrement terminé. Tu peux refaire cette tournée, ou envoyer la trace.');
@@ -571,20 +594,36 @@ async function afficherTraces(): Promise<void> {
       const texte = document.createElement('div');
       const titre = document.createElement('strong');
       const d = new Date(f.debut);
-      titre.textContent = `${deux(d.getDate())}/${deux(d.getMonth() + 1)} à ${heure(f.debut)}`;
+      const date = `${deux(d.getDate())}/${deux(d.getMonth() + 1)} à ${heure(f.debut)}`;
+      titre.textContent = f.nom ?? date;
       const detail = document.createElement('span');
       detail.className = 'detail';
-      detail.textContent = `${dureeLisible((f.fin ?? f.majLe) - f.debut)}, ${resumeTrace(f.distance, f.arrets.length, f.demiTours.length)}`;
+      const marques = f.marques?.length ?? 0;
+      detail.textContent = [
+        f.nom ? date : '',
+        dureeLisible((f.fin ?? f.majLe) - f.debut),
+        resumeTrace(f.distance, f.arrets.length, f.demiTours.length),
+        marques > 0 ? pluriel(marques, 'marque') : '',
+      ]
+        .filter(Boolean)
+        .join(', ');
       texte.append(titre, detail);
 
       const refaire = bouton('Refaire cette tournée', 'principal', () => void guider(f, false));
       const petits = document.createElement('div');
-      petits.className = 'trio';
+      petits.className = 'grille';
       petits.append(
         bouton('Essayer', '', () => void guider(f, true)),
         bouton('Envoyer', '', () => void envoyerTrace(f)),
+        bouton('Renommer', '', async () => {
+          const nom = await demanderTexte('Nom de la tournée', f.nom ?? '', 'Enregistrer');
+          if (nom === null) return;
+          await journal.renommer(f, nom);
+          fichiersPrets.delete(f.id);
+          await afficherTraces();
+        }),
         bouton('Supprimer', 'arret', async () => {
-          if (!(await demander('Supprimer cette trace ?', 'Elle sera effacée du téléphone pour de bon.', 'Oui, supprimer'))) return;
+          if (!(await demander('Supprimer cette tournée ?', 'Elle sera effacée du téléphone pour de bon.', 'Oui, supprimer'))) return;
           await journal.supprimer(f);
           fichiersPrets.delete(f.id);
           if (ficheTrace?.id === f.id) {
@@ -594,7 +633,7 @@ async function afficherTraces(): Promise<void> {
             dessinerTrace();
           }
           await afficherTraces();
-          dire('Trace supprimée.');
+          dire('Tournée supprimée.');
         }),
       );
       li.append(texte, refaire, petits);

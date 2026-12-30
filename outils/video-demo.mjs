@@ -142,7 +142,7 @@ await carton('2-titre', 'Refaire la tournée', 'Virage par virage, avec la rue �
 
 await filmer('3-guidage', async () => {
   await pause(900);
-  await toucher('#liste-traces li .trio button');
+  await toucher('#liste-traces li .grille button');
   await page.waitForFunction(() => document.body.classList.contains('guidage'), { timeout: 10000 });
   // Jusqu'après le premier virage, puis quelques secondes dans la rue suivante.
   await page.waitForFunction(() => document.getElementById('consigne-rue').textContent === 'Rue Nicolas Chorier', { timeout: 120000 });

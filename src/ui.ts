@@ -4,7 +4,7 @@
 import type { Carte } from './carte/carte';
 import type { SuiviRue } from './carte/rue';
 import type { TypeManoeuvre } from './guidage/parcours';
-import { distanceLisible } from './trace/trace';
+import { TYPES_MARQUE, distanceLisible, type TypeMarque } from './trace/trace';
 
 export const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -19,6 +19,13 @@ export const el = {
   consigneSuite: $('consigne-suite'),
   consigneSuiteFleche: $('consigne-suite-fleche'),
   consigneSuiteRue: $('consigne-suite-rue'),
+  consigneMarque: $('consigne-marque'),
+  bMarquer: $<HTMLButtonElement>('b-marquer'),
+  marques: $('marques'),
+  choixMarques: $('choix-marques'),
+  bMarqueAnnuler: $<HTMLButtonElement>('b-marque-annuler'),
+  gpsCourt: $('gps-court'),
+  champ: $<HTMLInputElement>('champ'),
   rue: $('rue'),
   rueDetail: $('rue-detail'),
   rueNom: $('rue-nom'),
@@ -89,6 +96,44 @@ export function demander(titre: string, texte: string, oui: string, non = 'Annul
     };
     el.bOui.onclick = () => fin(true);
     el.bNon.onclick = () => fin(false);
+  });
+}
+
+/** Demande un texte court (le nom d'une tournée). Rend null si on annule. */
+export async function demanderTexte(titre: string, valeur: string, oui: string): Promise<string | null> {
+  el.champ.value = valeur;
+  el.champ.hidden = false;
+  const reponse = demander(titre, '', oui);
+  el.champ.focus();
+  el.champ.onkeydown = (e) => {
+    if (e.key === 'Enter') el.bOui.click();
+  };
+  const accepte = await reponse;
+  el.champ.hidden = true;
+  el.champ.onkeydown = null;
+  return accepte ? el.champ.value : null;
+}
+
+/** Fait choisir, parmi de gros boutons, ce qu'il y a à l'endroit qu'on marque. Rend null si on annule. */
+export function choisirMarque(): Promise<TypeMarque | null> {
+  el.marques.hidden = false;
+  return new Promise((resolve) => {
+    const fin = (type: TypeMarque | null) => {
+      el.marques.hidden = true;
+      el.choixMarques.replaceChildren();
+      el.bMarqueAnnuler.onclick = null;
+      resolve(type);
+    };
+    el.choixMarques.replaceChildren(
+      ...(Object.keys(TYPES_MARQUE) as (keyof typeof TYPES_MARQUE)[]).map((type) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = TYPES_MARQUE[type];
+        b.onclick = () => fin(type);
+        return b;
+      }),
+    );
+    el.bMarqueAnnuler.onclick = () => fin(null);
   });
 }
 

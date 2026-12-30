@@ -40,6 +40,8 @@ interface GuidageActif {
   etat: EtatGuidage | null;
   /** Pour chaque virage (repéré par sa distance), les annonces déjà dites. */
   dites: Map<number, Set<number>>;
+  /** Les endroits marqués déjà annoncés à la voix. */
+  marquesDites: Set<string>;
   virageMontre: number | null;
   dep: Dependances;
 }
@@ -152,6 +154,16 @@ function surPosition(p: Position): void {
   }
   afficherConsigne(a, e);
   annoncer(a, e);
+  // Un endroit marqué à la main approche : on le rappelle sous la consigne, et une fois à la voix.
+  el.consigneMarque.hidden = e.marque === null;
+  if (e.marque) {
+    el.consigneMarque.textContent = e.marque.distance > 15 ? `${e.marque.texte} dans ${distanceAnnoncee(e.marque.distance)}` : e.marque.texte;
+    const cle = `${e.marque.texte}@${Math.round(e.marque.d)}`;
+    if (!a.essai && !a.marquesDites.has(cle)) {
+      a.marquesDites.add(cle);
+      void a.dep.voix.dire(`Attention : ${e.marque.texte}.`).catch(() => undefined);
+    }
+  }
   majInstruments([
     ['Reste', distanceLisible(e.reste)],
     ['Arrêts', String(e.arretsRestants)],
@@ -169,7 +181,7 @@ function surPosition(p: Position): void {
 export async function lancerGuidage(fiche: FicheTrace, essai: boolean, dep: Dependances): Promise<boolean> {
   if (actif) return false;
   const points = await dep.journal.points(fiche);
-  const parcours = construireParcours(points, fiche.arrets, fiche.rues ?? []);
+  const parcours = construireParcours(points, fiche.arrets, fiche.rues ?? [], fiche.marques ?? []);
   if (parcours.points.length < 2 || parcours.longueur < 50) {
     dire('Cette trace est trop courte pour être refaite.');
     return false;
@@ -185,6 +197,7 @@ export async function lancerGuidage(fiche: FicheTrace, essai: boolean, dep: Depe
     derniere: null,
     etat: null,
     dites: new Map(),
+    marquesDites: new Set(),
     virageMontre: null,
     dep,
   };
@@ -215,6 +228,7 @@ export async function lancerGuidage(fiche: FicheTrace, essai: boolean, dep: Depe
   if (carte) {
     carte.montrerParcours(actif.ligne, 0);
     carte.montrerTrace([], parcours.arrets);
+    carte.montrerMarques(parcours.marques);
     carte.recentrer();
   }
   if (!essai) void dep.ecran.garderAllume();
@@ -243,6 +257,7 @@ export async function quitterGuidage(): Promise<void> {
   carte?.cacherCamion();
   document.body.classList.remove('en-route', 'guidage');
   el.consigne.hidden = true;
+  el.consigneMarque.hidden = true;
   el.rue.hidden = true;
   el.vitesse.hidden = true;
   el.bRecentrer.hidden = true;

@@ -111,7 +111,9 @@ Vérifié dans l'espace de travail (Chrome sans écran, carte d'essai fabriquée
 - appli fermée en plein enregistrement puis rouverte : l'enregistrement reprend seul, sans perte ;
 - trace reçue en fichier, puis guidage dessus en accéléré jusqu'à « Tournée terminée » : chaque consigne porte le bon nom de rue ;
 - la flèche est dessinée à une trentaine d'endroits différents en deux secondes, pour deux positions du GPS ;
-- 86 tests automatiques.
+- un endroit marqué pendant l'enregistrement (« Marche arrière »), retrouvé dans la liste, puis rappelé sous la consigne pendant le guidage ;
+- une tournée renommée, son nom gardé dans le fichier envoyé ;
+- 94 tests automatiques.
 
 Pas encore vérifié, parce que seul un vrai iPhone peut le dire :
 
@@ -126,6 +128,21 @@ Pas encore vérifié, parce que seul un vrai iPhone peut le dire :
 Limite connue de l'iPhone : une appli web ne reçoit le GPS que si elle est à l'écran. Pendant un enregistrement, le téléphone doit donc rester sur cet écran, de préférence branché.
 
 Pas encore vérifié non plus : la découpe de la vraie carte (`outils/decouper-carte.sh`). Elle ne peut tourner que sur GitHub, l'espace de travail n'ayant pas accès à build.protomaps.com. Taille réelle de la carte inconnue tant qu'elle n'a pas tourné une fois.
+
+### Idées reprises d'Open GPX Tracker (30/12)
+
+Demande : « regarde ce qu'elle a qu'on pourrait tirer d'elle » et « sa carte est beaucoup mieux faite que la nôtre ». L'appli est sous licence GPLv3 : on reprend des idées, aucune ligne de code.
+
+- **Marquer un endroit** pendant l'enregistrement (son « épingle ») : bouton « Marquer ici », puis six gros choix (point de collecte, marche arrière, demi-tour ici, passage difficile, vidage, gaz). C'est ce que le GPS ne peut pas deviner. À l'arrêt seulement quand on conduit soi-même. En guidage, l'endroit est rappelé 120 m avant, sous la consigne et à la voix.
+- **Nommer une tournée** (« Tournée 7, lundi ») au lieu d'une date.
+- **Qualité du signal** toujours visible : « GPS ±5 m », en alerte au-delà de 20 m.
+- **Échelle** sur la carte à plat.
+- Les repères d'un fichier GPX (`<wpt>`) deviennent des marques à l'import.
+- **Carte** : immeubles pleins, parcs plus verts, noms de rues en capitales, et quelques repères nommés (parc, école, stade, mairie, supermarché, gare…) à partir du zoom 15. Les commerces de détail restent cachés.
+
+Sa carte est celle d'Apple, réservée aux applis de l'App Store : on ne peut pas l'utiliser dans une appli web gratuite. La nôtre vient d'OpenStreetMap ; ce qu'on voit sur les captures est une ville fabriquée pour les essais, la vraie carte de Grenoble n'a pas encore été découpée.
+
+Déjà présents chez nous : reprise après fermeture, écran allumé, envoi du fichier, vitesse et distance. Pas repris : la pause (un arrêt du camion est déjà une information), les coordonnées chiffrées.
 
 ### Mise en ligne
 

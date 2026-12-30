@@ -3,6 +3,7 @@
 // Le fichier vient de l'extérieur : on n'en garde que des nombres vérifiés.
 
 import type { Position } from '../services/position';
+import type { Marque } from './trace';
 
 const balise = (bloc: string, nom: string): number | null => {
   const m = new RegExp(`<(?:[\\w-]+:)?${nom}>\\s*([^<]+?)\\s*</(?:[\\w-]+:)?${nom}>`).exec(bloc);
@@ -48,4 +49,22 @@ export function lireGpx(texte: string): Position[] {
     });
   }
   return positions;
+}
+
+/** Les repères (« waypoints ») d'un fichier GPX. Sans heure, ils prennent celle du début du trajet. */
+export function lireReperesGpx(texte: string, debut: number): Marque[] {
+  const marques: Marque[] = [];
+  const reperes = /<wpt\b([^>]*?)(?:\/>|>([\s\S]*?)<\/wpt>)/g;
+  for (let m = reperes.exec(texte); m !== null && marques.length < 5000; m = reperes.exec(texte)) {
+    const lat = attribut(m[1], 'lat');
+    const lon = attribut(m[1], 'lon');
+    if (lat === null || lon === null || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+    const interieur = m[2] ?? '';
+    const heure = /<time>\s*([^<]+?)\s*<\/time>/.exec(interieur);
+    const t = heure ? Date.parse(heure[1]) : NaN;
+    const nom = /<name>\s*(?:<!\[CDATA\[)?([^<\]]*)/.exec(interieur);
+    const note = nom ? nom[1].trim().slice(0, 60) : '';
+    marques.push({ t: Number.isFinite(t) ? t : debut, lat, lon, type: 'autre', ...(note ? { note } : {}) });
+  }
+  return marques;
 }

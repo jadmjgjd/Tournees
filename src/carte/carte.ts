@@ -20,8 +20,8 @@ const theme = {
   ...namedFlavor('dark'),
   background: FOND,
   earth: FOND,
-  park_a: '#1d4636',
-  park_b: '#205040',
+  park_a: '#1f5a44',
+  park_b: '#236650',
   wood_a: '#1b3f33',
   wood_b: '#1b3f33',
   scrub_a: '#1c3a32',
@@ -31,7 +31,7 @@ const theme = {
   industrial: '#1e2739',
   pedestrian: '#283350',
   water: '#1f5791',
-  buildings: '#232d42',
+  buildings: '#2a3550',
   minor_service_casing: BORD,
   minor_casing: BORD,
   link_casing: BORD,
@@ -40,12 +40,12 @@ const theme = {
   highway_casing_early: BORD,
   highway_casing_late: BORD,
   other: '#2f3b55',
-  minor_service: '#334060',
-  minor_a: '#3d4b6b',
-  minor_b: '#3d4b6b',
-  link: '#56688f',
-  major: '#56688f',
-  highway: '#6f83ad',
+  minor_service: '#3a4868',
+  minor_a: '#4a5a7e',
+  minor_b: '#4a5a7e',
+  link: '#6276a0',
+  major: '#6276a0',
+  highway: '#7c91bd',
   railway: '#2a3550',
   boundaries: '#3a4868',
   tunnel_other: '#283250',
@@ -59,10 +59,10 @@ const theme = {
   bridges_major_casing: BORD,
   bridges_highway_casing: BORD,
   bridges_other: '#2f3b55',
-  bridges_minor: '#3d4b6b',
-  bridges_link: '#56688f',
-  bridges_major: '#56688f',
-  bridges_highway: '#6f83ad',
+  bridges_minor: '#4a5a7e',
+  bridges_link: '#6276a0',
+  bridges_major: '#6276a0',
+  bridges_highway: '#7c91bd',
   roads_label_minor: '#dbe4f2',
   roads_label_minor_halo: BORD,
   roads_label_major: '#ffffff',
@@ -82,10 +82,22 @@ function elargir(valeur: unknown, facteur: number): unknown {
   return valeur.map((v, i) => (i >= 4 && i % 2 === 0 && typeof v === 'number' ? v * facteur : v));
 }
 
+/** Les seuls lieux nommés sur la carte : ceux qui servent de repère à un conducteur. Pas les commerces de détail. */
+const REPERES = ['park', 'garden', 'forest', 'stadium', 'school', 'university', 'library', 'townhall', 'post_office', 'supermarket', 'station', 'museum', 'theatre', 'zoo', 'aerodrome'];
+
 function couchesDeLaCarte(): maplibregl.LayerSpecification[] {
-  // Sans les commerces ni les pictos : sur cette carte, seules les rues comptent.
-  const couches = layers('fond', theme, { lang: 'fr' }).filter((c) => c.id !== 'pois');
+  const couches = layers('fond', theme, { lang: 'fr' });
   for (const c of couches) {
+    if (c.id === 'pois' && c.type === 'symbol') {
+      // Les repères n'apparaissent que de près, en plus gros que le réglage d'origine.
+      c.minzoom = 15;
+      c.filter = ['all', c.filter as maplibregl.ExpressionSpecification, ['in', ['get', 'kind'], ['literal', REPERES]]] as maplibregl.FilterSpecification;
+      Object.assign(c.layout ?? {}, { 'text-size': 13, 'icon-size': 1.1 });
+      Object.assign(c.paint ?? {}, { 'text-halo-color': BORD, 'text-halo-width': 1.5 });
+    }
+    // Les immeubles sont pleins : c'est leur forme qui fait reconnaître un quartier.
+    if (c.id === 'buildings' && c.type === 'fill') Object.assign(c.paint ?? {}, { 'fill-opacity': 1 });
+
     if (!('source-layer' in c) || c['source-layer'] !== 'roads') continue;
     if (c.type === 'line' && c.paint) {
       const peinture = c.paint as Record<string, unknown>;
@@ -94,7 +106,12 @@ function couchesDeLaCarte(): maplibregl.LayerSpecification[] {
       else peinture['line-width'] = elargir(peinture['line-width'], 2);
     }
     if (c.type === 'symbol' && c.layout && c.id.startsWith('roads_labels')) {
-      (c.layout as Record<string, unknown>)['text-size'] = c.id === 'roads_labels_major' ? 16 : 14;
+      // Noms de rues en capitales espacées, le long de la rue : c'est ainsi qu'ils se lisent le mieux d'un coup d'œil.
+      Object.assign(c.layout as Record<string, unknown>, {
+        'text-size': c.id === 'roads_labels_major' ? 15 : 13,
+        'text-transform': 'uppercase',
+        'text-letter-spacing': 0.08,
+      });
     }
   }
   return couches;
@@ -186,6 +203,36 @@ function pictoPointe(): ImageData {
   });
 }
 
+/** Un fanion jaune sur son mât : un endroit marqué à la main. */
+function pictoFanion(): ImageData {
+  return picto(36, (c) => {
+    const drapeau = () => {
+      c.beginPath();
+      c.moveTo(6, 4);
+      c.lineTo(30, 10);
+      c.lineTo(6, 18);
+      c.closePath();
+    };
+    c.strokeStyle = BORD;
+    c.lineWidth = 6;
+    c.beginPath();
+    c.moveTo(6, 4);
+    c.lineTo(6, 33);
+    c.stroke();
+    drapeau();
+    c.stroke();
+    c.strokeStyle = '#ffffff';
+    c.lineWidth = 3;
+    c.beginPath();
+    c.moveTo(6, 4);
+    c.lineTo(6, 33);
+    c.stroke();
+    drapeau();
+    c.fillStyle = '#ffc53d';
+    c.fill();
+  });
+}
+
 /** Un arrêt à poser sur la carte. Les heures servent à l'étiquette quand on le touche. */
 export interface ArretCarte {
   lat: number;
@@ -209,6 +256,8 @@ export interface Carte {
    * `fait` va de 0 (rien) à 1 (tout). Passer null pour l'effacer.
    */
   montrerParcours(ligne: [number, number][] | null, fait?: number): void;
+  /** Pose une étiquette à chaque endroit marqué à la main. */
+  montrerMarques(marques: { lat: number; lon: number; texte: string }[]): void;
   /** Pose une flèche blanche sur le prochain virage. Passer null pour l'enlever. */
   montrerVirage(ligne: [number, number][] | null): void;
   arretsVisibles(visible: boolean): void;
@@ -263,6 +312,8 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
   });
   carte.touchZoomRotate.disableRotation();
   carte.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
+  // Une échelle, utile quand on regarde la carte à plat. Elle est cachée pendant la conduite.
+  carte.addControl(new maplibregl.ScaleControl({ unit: 'metric', maxWidth: 110 }), 'bottom-left');
   // La mention reste repliée : un petit « i » qu'on peut toucher, sans manger la carte.
   const replierMention = () => {
     const mention = conteneur.querySelector('.maplibregl-ctrl-attrib');
@@ -280,6 +331,7 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
   let trace: { ligne: [number, number][]; arrets: ArretCarte[] } = { ligne: [], arrets: [] };
   let parcours: { ligne: [number, number][]; fait: number } | null = null;
   let virage: [number, number][] | null = null;
+  let marques: { lat: number; lon: number; texte: string }[] = [];
   let chargee = false;
   let arretsAffiches = true;
   let rappelArret: ((a: { debut: number; fin: number }) => void) | null = null;
@@ -296,6 +348,12 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
         properties: { debut: a.debut ?? 0, fin: a.fin ?? 0 },
         geometry: { type: 'Point' as const, coordinates: [a.lon, a.lat] },
       })),
+    });
+  };
+  const dessinerMarques = () => {
+    sourceDe('marques')?.setData({
+      type: 'FeatureCollection',
+      features: marques.map((m) => ({ type: 'Feature' as const, properties: { texte: m.texte }, geometry: { type: 'Point' as const, coordinates: [m.lon, m.lat] } })),
     });
   };
   const degrade = (fait: number): maplibregl.ExpressionSpecification => {
@@ -322,7 +380,8 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
   carte.once('load', () => {
     carte.addImage('bac', pictoBac(), { pixelRatio: 2 });
     carte.addImage('pointe', pictoPointe(), { pixelRatio: 2 });
-    for (const nom of ['trace', 'queue', 'arrets', 'virage', 'virage-pointe']) carte.addSource(nom, { type: 'geojson', data: rien });
+    carte.addImage('fanion', pictoFanion(), { pixelRatio: 2 });
+    for (const nom of ['trace', 'queue', 'arrets', 'marques', 'virage', 'virage-pointe']) carte.addSource(nom, { type: 'geojson', data: rien });
     carte.addSource('parcours', { type: 'geojson', data: rien, lineMetrics: true });
 
     // Trait épais et rond, bordé de sombre : il se détache des rues claires comme des rues sombres.
@@ -388,6 +447,27 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
         'icon-ignore-placement': true,
       },
     });
+    // Les endroits marqués à la main : un fanion et son étiquette, visibles de près comme de loin.
+    carte.addLayer({
+      id: 'marques',
+      type: 'symbol',
+      source: 'marques',
+      layout: {
+        'icon-image': 'fanion',
+        'icon-anchor': 'bottom-left',
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 13, 0.6, 17, 1],
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+        'text-field': ['step', ['zoom'], '', 14.5, ['get', 'texte']],
+        'text-font': ['Noto Sans Medium'],
+        'text-size': 13,
+        'text-anchor': 'top',
+        'text-offset': [0, 0.3],
+        'text-max-width': 9,
+        'text-optional': true,
+      },
+      paint: { 'text-color': '#ffd866', 'text-halo-color': BORD, 'text-halo-width': 2 },
+    });
     // Zone de toucher large autour de chaque arrêt : un doigt n'est pas une souris.
     carte.on('click', (e) => {
       const marge = 20;
@@ -404,6 +484,7 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
     chargee = true;
     dessinerParcours();
     dessinerTrace();
+    dessinerMarques();
     dessinerVirage();
   });
 
@@ -550,6 +631,10 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
       if (!chargee) return;
       dessinerParcours();
       dessinerTrace();
+    },
+    montrerMarques(liste) {
+      marques = liste;
+      if (chargee) dessinerMarques();
     },
     montrerVirage(ligne) {
       virage = ligne;

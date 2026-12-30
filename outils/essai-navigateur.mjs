@@ -52,7 +52,17 @@ resultat.vitesseEnRoulant = await texte('#vitesse');
 await page.click('#b-moins');
 resultat.boutonEnRoulant = await texte('#message');
 await capture('3-enregistrement.png');
-await attendre(9);
+await attendre(5);
+// À l'arrêt, on marque l'endroit : une marche arrière.
+await page.click('#b-marquer');
+await pause(400);
+resultat.choixMarques = await page.$$eval('#choix-marques button', (b) => b.map((x) => x.textContent));
+await capture('3b-marquer.png');
+await page.evaluate(() => [...document.querySelectorAll('#choix-marques button')].find((b) => b.textContent === 'Marche arrière').click());
+await pause(300);
+resultat.apresMarque = await texte('#message');
+resultat.signalGps = await texte('#gps-court');
+await attendre(4);
 resultat.pendantArret = await texte('#instruments');
 await page.click('#b-tout');
 await pause(900);
@@ -92,6 +102,13 @@ await page.click('#b-oui');
 await page.waitForFunction(() => !document.body.classList.contains('en-route'), { timeout: 15000 });
 await pause(1500);
 resultat.apresEnregistrement = await page.$$eval('#liste-traces li', (l) => l.map((li) => li.querySelector('div').textContent.trim().replace(/\s+/g, ' ')));
+// On donne un nom à la tournée.
+await page.evaluate(() => [...document.querySelectorAll('#liste-traces li .grille button')].find((b) => b.textContent === 'Renommer').click());
+await pause(300);
+await page.type('#champ', 'Tournée 7, lundi');
+await page.click('#b-oui');
+await pause(500);
+resultat.apresRenommage = await page.$$eval('#liste-traces li', (l) => l.map((li) => li.querySelector('div').textContent.trim().replace(/\s+/g, ' ')));
 await page.click('#b-copier');
 await pause(300);
 resultat.rapport = (await page.$eval('#rapport', (t) => t.value)).split('\n').slice(4);
@@ -101,9 +118,10 @@ await capture('4-apres-enregistrement.png');
 await (await page.$('#f-trace')).uploadFile(tournee);
 await page.waitForFunction(() => document.querySelectorAll('#liste-traces li').length === 2, { timeout: 10000 });
 resultat.apresAjout = await texte('#message');
-await page.evaluate(() => document.querySelector('#liste-traces li .trio button').click());
+await page.evaluate(() => document.querySelector('#liste-traces li .grille button').click());
 await page.waitForFunction(() => document.body.classList.contains('guidage'), { timeout: 10000 });
 resultat.consignes = [];
+resultat.rappelsDeMarques = [];
 const vues = new Set();
 const fin = Date.now() + 200000;
 let capturesGuidage = 0;
@@ -118,6 +136,12 @@ while (Date.now() < fin) {
       capturesGuidage += 1;
       await capture(`5-guidage-${capturesGuidage}.png`);
     }
+  }
+  const rappel = await texte('#consigne-marque');
+  const sansDistance = rappel?.replace(/ dans .*/, '');
+  if (sansDistance && !resultat.rappelsDeMarques.includes(sansDistance)) {
+    resultat.rappelsDeMarques.push(sansDistance);
+    await capture(`5-rappel-${resultat.rappelsDeMarques.length}.png`);
   }
   if (etat === 'fini') break;
   await pause(700);

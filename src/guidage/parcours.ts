@@ -1,7 +1,7 @@
 // Transforme une trace enregistrée en un parcours à refaire : la ligne à suivre, les virages
 // (« manœuvres ») avec le nom de la rue à prendre, et les arrêts. Code pur : testé automatiquement.
 
-import { capVers, distance, type Arret, type ChangementRue, type PointTrace } from '../trace/trace';
+import { capVers, distance, texteMarque, type Arret, type ChangementRue, type Marque, type PointTrace } from '../trace/trace';
 
 export interface PointParcours {
   lat: number;
@@ -33,6 +33,14 @@ export interface ArretParcours {
   lon: number;
 }
 
+/** Un endroit marqué à la main pendant l'enregistrement, replacé sur le parcours. */
+export interface MarqueParcours {
+  d: number;
+  texte: string;
+  lat: number;
+  lon: number;
+}
+
 export interface Parcours {
   points: PointParcours[];
   /** Longueur totale en mètres. */
@@ -41,6 +49,7 @@ export interface Parcours {
   dureeS: number;
   manoeuvres: Manoeuvre[];
   arrets: ArretParcours[];
+  marques: MarqueParcours[];
 }
 
 export const REGLAGES_PARCOURS = {
@@ -96,7 +105,7 @@ function rueAuTemps(rues: ChangementRue[], t: number): string | null {
   return nom;
 }
 
-export function construireParcours(trace: PointTrace[], arrets: Arret[] = [], rues: ChangementRue[] = []): Parcours {
+export function construireParcours(trace: PointTrace[], arrets: Arret[] = [], rues: ChangementRue[] = [], marques: Marque[] = []): Parcours {
   const R = REGLAGES_PARCOURS;
   const points: PointParcours[] = [];
   const t0 = trace[0]?.t ?? 0;
@@ -113,7 +122,7 @@ export function construireParcours(trace: PointTrace[], arrets: Arret[] = [], ru
   }
   const longueur = d;
   const dureeS = trace.length > 0 ? (trace[trace.length - 1].t - t0) / 1000 : 0;
-  if (points.length < 2) return { points, longueur, dureeS, manoeuvres: [], arrets: [] };
+  if (points.length < 2) return { points, longueur, dureeS, manoeuvres: [], arrets: [], marques: [] };
 
   // ── Les virages : là où le cap change nettement sur une courte distance.
   const virage = (s: number): number => {
@@ -166,15 +175,19 @@ export function construireParcours(trace: PointTrace[], arrets: Arret[] = [], ru
     manoeuvres.push({ d: pic.s, type, angle: Math.round(pic.angle), rue: apres, lat: ou.lat, lon: ou.lon });
   }
 
-  // ── Les arrêts, replacés sur le parcours d'après leur heure.
-  const arretsParcours: ArretParcours[] = arrets.map((a) => {
-    const t = (a.debut - t0) / 1000 + 2;
+  // ── Les arrêts et les marques, replacés sur le parcours d'après leur heure.
+  const distanceAuTemps = (ms: number): number => {
+    const t = (ms - t0) / 1000 + 2;
     let k = 0;
     while (k + 1 < points.length && points[k + 1].t <= t) k += 1;
-    return { d: points[k].d, dureeS: Math.round((a.fin - a.debut) / 1000), lat: a.lat, lon: a.lon };
-  });
+    return points[k].d;
+  };
+  const arretsParcours: ArretParcours[] = arrets.map((a) => ({ d: distanceAuTemps(a.debut), dureeS: Math.round((a.fin - a.debut) / 1000), lat: a.lat, lon: a.lon }));
+  const marquesParcours: MarqueParcours[] = marques
+    .map((m) => ({ d: distanceAuTemps(m.t), texte: texteMarque(m), lat: m.lat, lon: m.lon }))
+    .sort((a, b) => a.d - b.d);
 
-  return { points, longueur, dureeS, manoeuvres, arrets: arretsParcours };
+  return { points, longueur, dureeS, manoeuvres, arrets: arretsParcours, marques: marquesParcours };
 }
 
 /** Distance telle qu'on l'annonce : arrondie, pour ne pas changer à chaque mètre. */
