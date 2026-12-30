@@ -93,12 +93,225 @@ h1 {
 }
 
 .ma-position {
-  width: 22px;
-  height: 22px;
-  border: 4px solid #fff;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 3px solid #fff;
   border-radius: 50%;
   background: var(--accent);
   box-shadow: 0 0 0 8px rgb(77 163 255 / 0.3);
+}
+
+.ma-position svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* ── Ce qui se pose sur la carte : le nom de la rue en haut, les vues à droite. ── */
+
+#haut {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  pointer-events: none;
+}
+
+body.en-route #haut {
+  top: calc(8px + env(safe-area-inset-top));
+}
+
+#rue {
+  justify-self: stretch;
+  display: grid;
+  gap: 2px;
+  padding: 8px 14px 10px;
+  border: 2px solid var(--bord);
+  border-radius: 14px;
+  background: rgb(10 13 18 / 0.92);
+}
+
+#rue-detail {
+  color: var(--discret);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+#rue-detail:empty {
+  display: none;
+}
+
+#rue-nom {
+  font-size: 26px;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+#vues {
+  position: absolute;
+  z-index: 2;
+  right: 8px;
+  top: 50%;
+  display: grid;
+  gap: 8px;
+  transform: translateY(-50%);
+}
+
+#carte button {
+  min-height: 0;
+  border: 2px solid var(--bord);
+  background: rgb(20 27 36 / 0.94);
+  color: var(--texte);
+}
+
+#vues button {
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  font-size: 26px;
+  line-height: 1;
+}
+
+#vues #b-tout {
+  font-size: 14px;
+}
+
+body.en-route #vues button {
+  width: 56px;
+  height: 56px;
+  font-size: 30px;
+}
+
+body.en-route #vues #b-tout {
+  font-size: 16px;
+}
+
+#b-arrets {
+  padding: 8px 12px;
+  font-size: 15px;
+  pointer-events: auto;
+}
+
+#b-arrets[aria-pressed='false'] {
+  color: var(--discret);
+}
+
+#b-recentrer {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  bottom: 12px;
+  padding: 12px 22px;
+  border-color: var(--accent) !important;
+  background: var(--accent) !important;
+  color: #04121f !important;
+  font-size: 18px;
+  transform: translateX(-50%);
+}
+
+#fiche-arret {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  bottom: 70px;
+  margin: 0;
+  padding: 8px 14px;
+  border: 2px solid var(--alerte);
+  border-radius: 12px;
+  background: rgb(10 13 18 / 0.94);
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.court {
+  display: none;
+}
+
+/* ── Pendant un enregistrement : la carte prend l'écran, le reste se fait petit. ── */
+
+body.en-route {
+  height: 100dvh;
+  overflow: hidden;
+}
+
+body.en-route header,
+body.en-route #installer,
+body.en-route .paire,
+body.en-route #b-carte,
+body.en-route #traces,
+body.en-route #rapport,
+body.en-route .long,
+body.en-route #controles .detail {
+  display: none;
+}
+
+body.en-route #carte {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+body.en-route main {
+  flex: none;
+  gap: 8px;
+  padding-top: 10px;
+}
+
+body.en-route #chrono {
+  order: 1;
+  font-size: 34px;
+}
+
+body.en-route #stats {
+  order: 2;
+  margin-top: 0;
+  font-size: 18px;
+}
+
+body.en-route #controles {
+  order: 3;
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  justify-content: space-between;
+  border: 0;
+  background: none;
+}
+
+body.en-route #controles li {
+  gap: 6px;
+  padding: 0;
+  border: 0;
+}
+
+body.en-route #controles strong {
+  font-size: 15px;
+}
+
+body.en-route .court {
+  display: inline;
+}
+
+body.en-route .voyant {
+  width: 22px;
+  height: 22px;
+  font-size: 14px;
+}
+
+body.en-route .boutons {
+  order: 4;
+}
+
+body.en-route #message {
+  order: 5;
+  font-size: 14px;
 }
 
 main {
@@ -205,10 +418,45 @@ li[data-etat='alerte'] .voyant::before {
   line-height: 1;
 }
 
-#chrono .sur {
+#stats {
+  margin: -6px 0 0;
+  color: var(--texte);
+  font-size: 20px;
+  font-weight: 600;
+  text-align: center;
+}
+
+#traces h2 {
+  margin: 6px 0 4px;
+  font-size: 20px;
+}
+
+.note {
+  margin: 0 0 10px;
   color: var(--discret);
-  font-size: 22px;
-  font-weight: 500;
+  font-size: 15px;
+}
+
+#liste-traces {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+#liste-traces li {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--bord);
+  border-radius: 14px;
+  background: var(--panneau);
+}
+
+#liste-traces strong {
+  display: block;
+  font-size: 18px;
 }
 
 .boutons {

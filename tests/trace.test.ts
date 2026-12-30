@@ -1,0 +1,275 @@
+import { describe, expect, it } from 'vitest';
+import type { Position } from '../src/services/position';
+import type { Stockage } from '../src/services/stockage';
+import { JournalTraces } from '../src/trace/journal';
+import { Enregistreur, capVers, distance, distanceLisible, dureeLisible, ecartCap, nomFichier } from '../src/trace/trace';
+
+const T0 = new Date(2026, 11, 31, 5, 0, 0).getTime();
+const DEPART = { lat: 45.1885, lon: 5.7245 };
+const M_PAR_DEG_LAT = 111195;
+const mParDegLon = (lat: number) => M_PAR_DEG_LAT * Math.cos((lat * Math.PI) / 180);
+
+/** Simule un camion : avance par pas d'une seconde, avec ou sans vitesse et cap fournis par le GPS. */
+class Camion {
+  t = T0;
+  lat = DEPART.lat;
+  lon = DEPART.lon;
+  constructor(
+    private readonly e: Enregistreur,
+    private readonly gpsComplet = true,
+  ) {}
+
+  private envoyer(vitesse: number, cap: number, precision = 5): void {
+    const pos: Position = {
+      lat: this.lat,
+      lon: this.lon,
+      precision,
+      cap: this.gpsComplet && vitesse > 0.5 ? cap : null,
+      vitesse: this.gpsComplet ? vitesse : null,
+      horodatage: this.t,
+    };
+    this.e.ajouter(pos);
+  }
+
+  /** Roule `secondes` secondes à `vitesse` m/s vers le cap donné. */
+  rouler(secondes: number, vitesse: number, cap: number): this {
+    for (let i = 0; i < secondes; i++) {
+      this.t += 1000;
+      this.lat += (vitesse * Math.cos((cap * Math.PI) / 180)) / M_PAR_DEG_LAT;
+      this.lon += (vitesse * Math.sin((cap * Math.PI) / 180)) / mParDegLon(this.lat);
+      this.envoyer(vitesse, cap);
+    }
+    return this;
+  }
+
+  /** Reste sur place, avec un GPS qui tremble d'un mètre. */
+  attendre(secondes: number): this {
+    const lat = this.lat;
+    const lon = this.lon;
+    for (let i = 0; i < secondes; i++) {
+      this.t += 1000;
+      this.lat = lat + ((i % 3) - 1) / M_PAR_DEG_LAT;
+      this.lon = lon + (((i + 1) % 3) - 1) / mParDegLon(lat);
+      this.envoyer(0, 0);
+    }
+    this.lat = lat;
+    this.lon = lon;
+    return this;
+  }
+
+  /** Une position aberrante, comme en sortie de tunnel. */
+  sauter(): this {
+    this.t += 1000;
+    const pos: Position = { lat: this.lat + 0.01, lon: this.lon, precision: 400, cap: null, vitesse: null, horodatage: this.t };
+    this.e.ajouter(pos);
+    return this;
+  }
+}
+
+describe('géométrie', () => {
+  it('mesure les distances et les caps', () => {
+    const nord = { lat: DEPART.lat + 100 / M_PAR_DEG_LAT, lon: DEPART.lon };
+    expect(distance(DEPART, nord)).toBeCloseTo(100, 0);
+    expect(capVers(DEPART, nord)).toBeCloseTo(0, 1);
+    const est = { lat: DEPART.lat, lon: DEPART.lon + 100 / mParDegLon(DEPART.lat) };
+    expect(distance(DEPART, est)).toBeCloseTo(100, 0);
+    expect(capVers(DEPART, est)).toBeCloseTo(90, 0);
+  });
+  it('calcule l\'écart entre deux caps', () => {
+    expect(ecartCap(350, 10)).toBe(20);
+    expect(ecartCap(0, 180)).toBe(180);
+    expect(ecartCap(90, 270)).toBe(180);
+    expect(ecartCap(45, 45)).toBe(0);
+  });
+});
+
+describe('enregistreur', () => {
+  it('mesure la distance d\'une ligne droite', () => {
+    const e = new Enregistreur();
+    new Camion(e).rouler(60, 8, 90);
+    expect(e.distance).toBeGreaterThan(470);
+    expect(e.distance).toBeLessThan(485);
+    expect(e.arrets).toHaveLength(0);
+    expect(e.demiTours).toHaveLength(0);
+    expect(e.points.length).toBe(60);
+  });
+
+  it('repère un arrêt, sa durée et sa place', () => {
+    const e = new Enregistreur();
+    const c = new Camion(e).rouler(20, 6, 0).attendre(15).rouler(20, 6, 0);
+    e.terminer(c.t);
+    expect(e.arrets).toHaveLength(1);
+    const a = e.arrets[0];
+    const duree = (a.fin - a.debut) / 1000;
+    expect(duree).toBeGreaterThanOrEqual(12);
+    expect(duree).toBeLessThanOrEqual(15);
+    const lieu = { lat: DEPART.lat + 120 / M_PAR_DEG_LAT, lon: DEPART.lon };
+    expect(distance(a, lieu)).toBeLessThan(3);
+    // Le tremblement du GPS à l'arrêt n'ajoute pas de distance.
+    expect(e.distance).toBeGreaterThan(232);
+    expect(e.distance).toBeLessThan(246);
+  });
+
+  it('un arrêt de deux secondes ne compte pas', () => {
+    const e = new Enregistreur();
+    const c = new Camion(e).rouler(10, 6, 0).attendre(2).rouler(10, 6, 0);
+    e.terminer(c.t);
+    expect(e.arrets).toHaveLength(0);
+  });
+
+  it('compte chaque arrêt d\'une collecte en porte-à-porte', () => {
+    const e = new Enregistreur();
+    const c = new Camion(e);
+    for (let i = 0; i < 12; i++) c.rouler(5, 4, 90).attendre(8);
+    e.terminer(c.t);
+    expect(e.arrets).toHaveLength(12);
+  });
+
+  it('un arrêt en cours à la fin est gardé', () => {
+    const e = new Enregistreur();
+    const c = new Camion(e).rouler(10, 6, 0).attendre(30);
+    expect(e.aLArret).toBe(true);
+    e.terminer(c.t);
+    expect(e.arrets).toHaveLength(1);
+    expect((e.arrets[0].fin - e.arrets[0].debut) / 1000).toBeGreaterThanOrEqual(27);
+  });
+
+  it('repère un demi-tour mais pas un virage', () => {
+    const virage = new Enregistreur();
+    new Camion(virage).rouler(20, 6, 0).rouler(20, 6, 90).rouler(20, 6, 180);
+    expect(virage.demiTours).toHaveLength(0);
+
+    const demiTour = new Enregistreur();
+    new Camion(demiTour).rouler(20, 6, 0).rouler(3, 3, 90).rouler(20, 6, 180);
+    expect(demiTour.demiTours).toHaveLength(1);
+  });
+
+  it('un seul demi-tour est compté, même si le camion continue', () => {
+    const e = new Enregistreur();
+    new Camion(e).rouler(30, 6, 0).rouler(3, 3, 90).rouler(60, 6, 180);
+    expect(e.demiTours).toHaveLength(1);
+  });
+
+  it('marche aussi quand le GPS ne donne ni vitesse ni cap', () => {
+    const e = new Enregistreur();
+    const c = new Camion(e, false).rouler(20, 6, 0).attendre(15).rouler(3, 3, 90).rouler(20, 6, 180);
+    e.terminer(c.t);
+    expect(e.arrets).toHaveLength(1);
+    expect(e.demiTours).toHaveLength(1);
+    expect(e.points.every((p) => p.v !== null || p === e.points[0])).toBe(true);
+  });
+
+  it('ignore les positions trop imprécises', () => {
+    const e = new Enregistreur();
+    new Camion(e).rouler(10, 6, 0).sauter().rouler(10, 6, 0);
+    expect(e.rejetees).toBe(1);
+    expect(e.distance).toBeLessThan(125);
+  });
+
+  it('à l\'arrêt, garde un point toutes les cinq secondes seulement', () => {
+    const e = new Enregistreur();
+    new Camion(e).rouler(5, 6, 0).attendre(60);
+    expect(e.points.length).toBeLessThanOrEqual(5 + 13);
+    expect(e.points.length).toBeGreaterThanOrEqual(5 + 11);
+  });
+
+  it('reprend après une fermeture sans rien perdre', () => {
+    const avant = new Enregistreur();
+    const c = new Camion(avant).rouler(20, 6, 0).attendre(10).rouler(10, 6, 0);
+    const copie = JSON.parse(JSON.stringify({ points: avant.points, arrets: avant.arrets, demiTours: avant.demiTours, distance: avant.distance, rejetees: avant.rejetees }));
+    const apres = Enregistreur.reprendre(copie);
+    const suite = new Camion(apres);
+    suite.t = c.t + 20000;
+    suite.lat = c.lat;
+    suite.lon = c.lon;
+    suite.rouler(10, 6, 0);
+    expect(apres.arrets).toHaveLength(1);
+    expect(apres.points.length).toBe(avant.points.length + 10);
+    expect(apres.distance).toBeGreaterThan(avant.distance + 50);
+  });
+});
+
+describe('textes', () => {
+  it('écrit les durées et les distances lisiblement', () => {
+    expect(dureeLisible(12 * 60000)).toBe('12 min');
+    expect(dureeLisible(161 * 60000)).toBe('2 h 41');
+    expect(distanceLisible(640)).toBe('640 m');
+    expect(distanceLisible(38214)).toBe('38,2 km');
+    expect(nomFichier(T0)).toBe('trace-2026-12-31-0500');
+  });
+});
+
+class StockageMemoire implements Stockage {
+  donnees = new Map<string, unknown>();
+  async lire<T>(cle: string) {
+    const v = this.donnees.get(cle);
+    return v === undefined ? undefined : (JSON.parse(JSON.stringify(v)) as T);
+  }
+  async ecrire<T>(cle: string, valeur: T) {
+    this.donnees.set(cle, JSON.parse(JSON.stringify(valeur)));
+  }
+  async supprimer(cle: string) {
+    this.donnees.delete(cle);
+  }
+  async demanderPersistance() {
+    return true;
+  }
+}
+
+describe('journal des traces', () => {
+  it('écrit par paquets, relit tout, exporte et supprime', async () => {
+    const stockage = new StockageMemoire();
+    const journal = new JournalTraces(stockage);
+    const e = new Enregistreur();
+    const c = new Camion(e);
+    const fiche = await journal.creer(T0);
+
+    c.rouler(30, 6, 0);
+    await journal.ajouter(fiche, e.points.slice(0), e, c.t);
+    const dejaEcrits = e.points.length;
+    c.attendre(10).rouler(30, 6, 90);
+    e.terminer(c.t);
+    await journal.ajouter(fiche, e.points.slice(dejaEcrits), e, c.t);
+    await journal.clore(fiche, c.t);
+
+    const liste = await journal.lister();
+    expect(liste).toHaveLength(1);
+    expect(liste[0].fin).toBe(c.t);
+    expect(liste[0].points).toBe(e.points.length);
+    expect(liste[0].paquets).toBe(2);
+    expect(liste[0].arrets).toHaveLength(1);
+
+    const relus = await journal.points(liste[0]);
+    expect(relus).toEqual(e.points);
+
+    const { nom, texte } = await journal.exporter(liste[0]);
+    expect(nom).toBe('trace-2026-12-31-0500');
+    const fichier = JSON.parse(texte);
+    expect(fichier.format).toBe('tournees-trace');
+    expect(fichier.points).toHaveLength(e.points.length);
+    expect(fichier.points[0][0]).toBe(1);
+    expect(fichier.arrets).toHaveLength(1);
+    expect(fichier.dureeS).toBe(70);
+
+    await journal.supprimer(liste[0]);
+    expect(await journal.lister()).toHaveLength(0);
+    expect(stockage.donnees.size).toBe(1);
+  });
+
+  it('une trace restée ouverte se retrouve avec ses derniers points écrits', async () => {
+    const stockage = new StockageMemoire();
+    const journal = new JournalTraces(stockage);
+    const e = new Enregistreur();
+    const c = new Camion(e);
+    const fiche = await journal.creer(T0);
+    c.rouler(20, 6, 0);
+    await journal.ajouter(fiche, e.points.slice(0), e, c.t);
+    // L'appli se ferme ici : dix secondes de plus ne sont jamais écrites.
+    c.rouler(10, 6, 0);
+
+    const [ouverte] = await new JournalTraces(stockage).lister();
+    expect(ouverte.fin).toBeNull();
+    expect(ouverte.majLe).toBe(T0 + 20000);
+    expect(await journal.points(ouverte)).toHaveLength(20);
+  });
+});

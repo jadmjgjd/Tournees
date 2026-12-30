@@ -9,8 +9,8 @@ Appli web installable, sans compte ni serveur : tout reste sur le téléphone.
 
 ## Où en est-on
 
-Étape 1 sur 7 : essai technique. La page vérifie sur un vrai téléphone la carte hors ligne,
-le GPS, l'écran allumé et la voix française, puis donne un résultat court à copier.
+Étape 1 sur 7 : essai technique et tracker. L'appli enregistre un trajet (positions, arrêts, demi-tours)
+et vérifie au passage, sur un vrai téléphone, la carte hors ligne, le GPS, l'écran allumé et la voix française.
 
 ## Organisation du code
 
@@ -18,6 +18,7 @@ le GPS, l'écran allumé et la voix française, puis donne un résultat court à
 | --- | --- |
 | `src/services/` | GPS, voix, écran, stockage : chacun derrière une interface, pour pouvoir passer en appli native sans tout réécrire |
 | `src/carte/` | Carte hors ligne (fichier PMTiles rangé sur le téléphone) et affichage |
+| `src/trace/` | Tracker : enregistrement d'un trajet, arrêts, demi-tours, rangement et export |
 | `src/essai.ts` | Mesures et résultat de l'essai technique |
 | `tests/` | Tests automatiques |
 | `outils/` | Carte d'essai, contrôle dans un vrai navigateur, découpe de la carte réelle |

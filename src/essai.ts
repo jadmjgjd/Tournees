@@ -1,6 +1,8 @@
-// Mesures de l'essai technique de l'étape 1. Code pur, sans navigateur : testé automatiquement.
+// Mesures techniques prises pendant un enregistrement : le GPS tient-il, l'écran reste-t-il allumé,
+// la voix marche-t-elle. Code pur, sans navigateur : testé automatiquement.
 // Le rapport ne contient aucune position, seulement des compteurs.
 
+/** Durée à partir de laquelle l'essai technique est jugé concluant. */
 export const DUREE_ESSAI_MS = 30 * 60 * 1000;
 /** Au-delà, on considère que le GPS a décroché. */
 export const TROU_GPS_MAX_MS = 15 * 1000;
@@ -24,6 +26,8 @@ export interface EtatEssai {
   debutArrierePlan: number | null;
   annonces: number;
   annoncesRatees: number;
+  /** Nombre de fois où l'enregistrement a repris après une fermeture de l'appli. */
+  reprises: number;
 }
 
 export function nouvelEssai(t: number, ecranSupporte: boolean, enLigne: boolean): EtatEssai {
@@ -45,6 +49,7 @@ export function nouvelEssai(t: number, ecranSupporte: boolean, enLigne: boolean)
     debutArrierePlan: null,
     annonces: 0,
     annoncesRatees: 0,
+    reprises: 0,
   };
 }
 
@@ -127,12 +132,15 @@ export interface Contexte {
   carteVueSansReseau: boolean;
   voixNom: string | null;
   voixHorsLigne: boolean | null;
+  /** Résumé de la trace enregistrée, sans aucune position. */
+  trace: { metres: number; points: number; arrets: number; demiTours: number; rejetees: number } | null;
 }
 
 const deux = (n: number) => String(n).padStart(2, '0');
 const ouiNon = (b: boolean | null) => (b === null ? 'inconnu' : b ? 'oui' : 'non');
 const secondes = (ms: number) => `${Math.round(ms / 1000)} s`;
 const mot: Record<Verdict, string> = { ok: 'ok', ko: 'ÉCHEC', alerte: 'à voir' };
+const nb = (n: number, nom: string) => `${n} ${nom}${n > 1 ? 's' : ''}`;
 
 /** Texte court à coller dans la conversation. Une ligne par sujet, aucune position. */
 export function rapport(e: EtatEssai, c: Contexte, t: number): string {
@@ -143,15 +151,18 @@ export function rapport(e: EtatEssai, c: Contexte, t: number): string {
   const sansReseau = e.msSansReseau + (e.debutCoupure !== null ? (e.fin ?? t) - e.debutCoupure : 0);
   const arriere = e.msArrierePlan + (e.debutArrierePlan !== null ? (e.fin ?? t) - e.debutArrierePlan : 0);
   return [
-    `ESSAI ETAPE 1 (${deux(d.getDate())}/${deux(d.getMonth() + 1)} ${deux(d.getHours())}:${deux(d.getMinutes())})`,
+    `ESSAI TECHNIQUE (${deux(d.getDate())}/${deux(d.getMonth() + 1)} ${deux(d.getHours())}:${deux(d.getMinutes())})`,
     `APPAREIL ${c.appareil} | installée: ${ouiNon(c.installee)}`,
-    `DUREE ${b.dureeMin} min | ${b.complet ? 'complet' : e.fin === null ? 'en cours' : 'arrêté avant 30 min'}`,
+    `DUREE ${b.dureeMin} min | ${b.complet ? '30 min atteintes' : e.fin === null ? 'en cours' : 'moins de 30 min'}`,
     `CARTE ${c.carteOk ? 'ok' : 'ÉCHEC'} | ${c.carteMo === null ? '?' : c.carteMo} Mo | vue sans réseau: ${ouiNon(c.carteVueSansReseau)}`,
-    `GPS ${mot[b.gps]} | ${e.positions} positions | trou max ${secondes(trou)} | précision médiane ${mediane === null ? '?' : mediane} m`,
+    `GPS ${mot[b.gps]} | ${nb(e.positions, 'position')} | trou max ${secondes(trou)} | précision médiane ${mediane === null ? '?' : mediane} m`,
     `ECRAN ${mot[b.ecran]} | supporté: ${ouiNon(e.ecranSupporte)} | obtenu: ${ouiNon(e.ecranObtenu)} | perdu ${e.ecranPertes} fois`,
-    `VOIX ${mot[b.voix]} | ${c.voixNom ?? 'aucune voix française'} | hors ligne: ${ouiNon(c.voixHorsLigne)} | ${e.annonces} annonces, ${e.annoncesRatees} ratées`,
+    `VOIX ${mot[b.voix]} | ${c.voixNom ?? 'aucune voix française'} | hors ligne: ${ouiNon(c.voixHorsLigne)} | ${nb(e.annonces, 'annonce')}, ${nb(e.annoncesRatees, 'ratée')}`,
     `RESEAU coupé ${e.coupuresReseau} fois | ${secondes(sansReseau)} sans réseau`,
-    `ARRIERE-PLAN ${e.passagesArrierePlan} fois | ${secondes(arriere)}`,
+    `ARRIERE-PLAN ${e.passagesArrierePlan} fois | ${secondes(arriere)} | reprises après fermeture: ${e.reprises}`,
+    c.trace
+      ? `TRACE ${Math.round(c.trace.metres)} m | ${nb(c.trace.points, 'point')} | ${nb(c.trace.arrets, 'arrêt')} | ${nb(c.trace.demiTours, 'demi-tour')} | ${c.trace.rejetees} imprécises ignorées`
+      : 'TRACE aucune',
   ].join('\n');
 }
 

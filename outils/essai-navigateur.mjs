@@ -1,5 +1,6 @@
 // Contrôle de la page dans un vrai navigateur (Chrome sans écran) :
-// téléchargement de la carte, affichage, GPS simulé, puis rechargement sans réseau.
+// carte téléchargée, enregistrement d'un trajet simulé (ligne droite, arrêt, demi-tour),
+// bandeau du nom de rue, vues, fermeture en plein enregistrement, puis rechargement sans réseau.
 // Usage : node outils/essai-navigateur.mjs <dossier du site> <carte .pmtiles d'essai> <dossier des captures>
 import { createServer } from 'node:http';
 import { readFile, mkdir, cp, rm } from 'node:fs/promises';
@@ -39,66 +40,123 @@ const page = await navigateur.newPage();
 const cdp = await navigateur.target().createCDPSession();
 await cdp.send('Browser.grantPermissions', { origin: 'http://localhost:4179', permissions: ['geolocation', 'wakeLockScreen', 'clipboardReadWrite', 'clipboardSanitizedWrite'] }).catch((e) => console.log('permissions:', e.message));
 await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-await page.setGeolocation({ latitude: 45.1885, longitude: 5.7245, accuracy: 6 });
+
+// Le trajet : sur le « Cours Berriat » de la carte d'essai, vers l'est puis retour.
+const LAT = 45.170 + 3 * (0.035 / 11);
+const PAS = 8 / (111195 * Math.cos((LAT * Math.PI) / 180));
+let lon = 5.7105;
+const placer = (dLat = 0) => page.setGeolocation({ latitude: LAT + dLat, longitude: lon, accuracy: 5 });
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Roule n secondes à 8 m/s, vers l'est (+1) ou vers l'ouest (-1). */
+async function rouler(n, sens) {
+  for (let i = 0; i < n; i++) {
+    lon += sens * PAS;
+    await placer();
+    await pause(1000);
+  }
+}
+/** Reste sur place n secondes, avec un GPS qui tremble d'un demi-mètre. */
+async function attendre(n) {
+  for (let i = 0; i < n; i++) {
+    await placer(((i % 2) * 2 - 1) * 0.000004);
+    await pause(1000);
+  }
+}
+await placer();
 
 const erreurs = [];
 page.on('console', (m) => { if (m.type() === 'error') erreurs.push(m.text()); });
 page.on('pageerror', (e) => erreurs.push(`exception: ${e.message}`));
 page.on('requestfailed', (r) => erreurs.push(`requête ratée: ${r.url()}`));
 
+const texte = (sel) => page.$eval(sel, (e) => (e.hidden ? null : e.textContent.trim().replace(/\s+/g, ' ')));
 const detail = (id) => page.$eval(`#${id}`, (li) => `${li.dataset.etat} | ${li.querySelector('.detail').textContent}`);
-const attendre = (id, etat, ms = 30000) => page.waitForFunction((i, e) => document.getElementById(i).dataset.etat === e, { timeout: ms }, id, etat);
+const attendreEtat = (id, etat, ms = 30000) => page.waitForFunction((i, e) => document.getElementById(i).dataset.etat === e, { timeout: ms }, id, etat);
+const enRoute = () => page.evaluate(() => document.body.classList.contains('en-route'));
+const capture = (nom) => page.screenshot({ path: join(captures, nom) });
 const resultat = {};
 
+// 1. Premier lancement et téléchargement de la carte.
 await page.goto(adresse, { waitUntil: 'networkidle0' });
-resultat.securiteAffichee = await page.$eval('#securite', (e) => !e.hidden);
 await page.click('#b-securite');
-resultat.avantCarte = await detail('c-carte');
-resultat.boutonCarte = await page.$eval('#b-carte', (b) => (b.hidden ? null : b.textContent));
-await page.screenshot({ path: join(captures, '1-premier-lancement.png') });
-
+resultat.boutonCarte = await texte('#b-carte');
 await page.click('#b-carte');
-await attendre('c-carte', 'ok');
-resultat.apresTelechargement = await detail('c-carte');
-await new Promise((r) => setTimeout(r, 1500));
-await page.screenshot({ path: join(captures, '2-carte-telechargee.png') });
+await attendreEtat('c-carte', 'ok');
+await pause(1200);
+await capture('1-accueil.png');
 
+// 2. Enregistrement, c'est moi qui conduis.
 await page.click('#b-essai');
-await attendre('c-gps', 'ok');
-// Le camion avance : une position par seconde le long d'une rue.
-for (let i = 1; i <= 6; i++) {
-  await new Promise((r) => setTimeout(r, 1000));
-  await page.setGeolocation({ latitude: 45.1885, longitude: 5.7245 + i * 0.0002, accuracy: 5 + (i % 3) });
-}
-await new Promise((r) => setTimeout(r, 1200));
-resultat.gps = await detail('c-gps');
-resultat.ecran = await detail('c-ecran');
-resultat.voix = await detail('c-voix');
-resultat.chrono = await page.$eval('#chrono-temps', (e) => e.textContent);
-await page.screenshot({ path: join(captures, '3-essai-en-cours.png') });
+resultat.question = await texte('#confirmation-titre');
+await page.click('#b-non');
+await attendreEtat('c-gps', 'ok');
+resultat.ecranEnregistrement = await enRoute();
+await rouler(12, +1);
+resultat.rueEnRoulant = `${await texte('#rue-detail')} / ${await texte('#rue-nom')}`;
+await page.click('#b-moins');
+resultat.boutonEnRoulant = await texte('#message');
+await capture('2-en-route.png');
+await attendre(9);
+resultat.pendantArret = await texte('#stats');
+await page.click('#b-moins');
+await pause(900);
+await capture('3-a-l-arret-vue-plus-large.png');
+await page.click('#b-tout');
+await pause(900);
+resultat.recentrerVisible = (await texte('#b-recentrer')) !== null;
+await capture('4-tout-le-trajet.png');
+// Le camion repart : la carte doit revenir sur lui toute seule.
+await pause(4500);
+lon += PAS * 0.4;
+await rouler(4, -1);
+await rouler(10, -1);
+resultat.retourAuto = (await texte('#b-recentrer')) === null;
+resultat.apresDemiTour = await texte('#stats');
 
-// Le service de mise en cache doit être installé avant de couper le réseau.
+// 3. L'appli se ferme en plein enregistrement, puis se rouvre.
+await pause(1000);
 await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
-await new Promise((r) => setTimeout(r, 1500));
+await page.reload({ waitUntil: 'load' });
+await page.waitForFunction(() => document.body.classList.contains('en-route'), { timeout: 15000 });
+resultat.repriseMessage = await texte('#message');
+await rouler(5, -1);
+resultat.apresReprise = await texte('#stats');
+await capture('5-apres-reprise.png');
+
+// 4. Fin : à l'arrêt, on arrête et on regarde ce qui est gardé.
+await attendre(6);
+await page.click('#b-essai');
+resultat.confirmationArret = await texte('#confirmation-titre');
+await page.click('#b-oui');
+await page.waitForFunction(() => !document.body.classList.contains('en-route'), { timeout: 15000 });
+await pause(1500);
+resultat.listeTraces = await page.$$eval('#liste-traces li', (l) => l.map((li) => li.querySelector('div').textContent.trim().replace(/\s+/g, ' ')));
+await page.click('#b-copier');
+await pause(400);
+resultat.rapport = (await page.$eval('#rapport', (t) => t.value)).split('\n');
+await capture('6-termine.png');
+resultat.export = await page.evaluate(async () => {
+  const lire = (cle) => new Promise((ok) => {
+    const d = indexedDB.open('tournees');
+    d.onsuccess = () => {
+      const r = d.result.transaction('donnees').objectStore('donnees').get(cle);
+      r.onsuccess = () => ok(r.result);
+    };
+  });
+  const ids = await lire('traces');
+  const f = await lire(`trace:${ids[0]}:fiche`);
+  return { traces: ids.length, points: f.points, paquets: f.paquets, arrets: f.arrets.length, demiTours: f.demiTours.length, metres: f.distance, close: f.fin !== null, passager: f.passager };
+});
+
+// 5. Réseau coupé : tout doit encore s'afficher.
 await page.setOfflineMode(true);
 erreurs.push('--- réseau coupé ---');
 await page.reload({ waitUntil: 'load' });
-await attendre('c-carte', 'ok');
+await attendreEtat('c-carte', 'ok');
+await pause(2000);
 resultat.sansReseau = await detail('c-carte');
-resultat.pastille = await page.$eval('#reseau', (e) => e.textContent);
-resultat.messageReprise = await page.$eval('#message', (e) => e.textContent);
-await new Promise((r) => setTimeout(r, 2000));
-await page.screenshot({ path: join(captures, '4-sans-reseau.png') });
-resultat.carteDessinee = await page.evaluate(() => {
-  const c = document.querySelector('#carte canvas');
-  return c ? `${c.width}x${c.height}` : null;
-});
-
-resultat.copierActif = await page.$eval('#b-copier', (b) => !b.disabled);
-await page.click('#b-copier');
-await new Promise((r) => setTimeout(r, 500));
-resultat.rapport = await page.$eval('#rapport', (t) => t.value);
-resultat.pressePapiers = await page.evaluate(() => navigator.clipboard.readText()).catch((e) => `illisible: ${e.message}`);
+resultat.listeSansReseau = (await page.$$('#liste-traces li')).length;
+await capture('7-sans-reseau.png');
 
 console.log(JSON.stringify(resultat, null, 2));
 console.log('ERREURS:', JSON.stringify(erreurs, null, 2));

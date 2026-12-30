@@ -21,6 +21,7 @@ const contexte = {
   carteVueSansReseau: true,
   voixNom: 'Thomas (fr-FR)',
   voixHorsLigne: true,
+  trace: { metres: 38214.4, points: 9120, arrets: 212, demiTours: 3, rejetees: 7 },
 };
 
 function essaiParfait() {
@@ -105,14 +106,17 @@ describe('essai', () => {
     expect(precisionMediane(e)).toBe(6);
   });
 
-  it('le rapport tient en neuf lignes et ne contient aucune position', () => {
+  it('le rapport tient en dix lignes et ne contient aucune position', () => {
     const texte = rapport(essaiParfait(), contexte, T0 + DUREE_ESSAI_MS);
     const lignes = texte.split('\n');
-    expect(lignes).toHaveLength(9);
-    expect(lignes[0]).toBe('ESSAI ETAPE 1 (30/12 05:00)');
-    expect(lignes[2]).toBe('DUREE 30 min | complet');
+    expect(lignes).toHaveLength(10);
+    expect(lignes[0]).toBe('ESSAI TECHNIQUE (30/12 05:00)');
+    expect(lignes[2]).toBe('DUREE 30 min | 30 min atteintes');
+    expect(lignes[8]).toBe('ARRIERE-PLAN 0 fois | 0 s | reprises après fermeture: 0');
+    expect(lignes[9]).toBe('TRACE 38214 m | 9120 points | 212 arrêts | 3 demi-tours | 7 imprécises ignorées');
     expect(lignes[4]).toBe('GPS ok | 1800 positions | trou max 1 s | précision médiane 5 m');
     expect(texte).not.toMatch(/\d{1,2}\.\d{4,}/);
+    expect(rapport(essaiParfait(), { ...contexte, trace: null }, T0 + DUREE_ESSAI_MS).split('\n')[9]).toBe('TRACE aucune');
   });
 
   it('terminer deux fois ne change rien', () => {

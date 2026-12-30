@@ -13,6 +13,21 @@ Le cahier des charges n'est pas dans ce dépôt public pour l'instant ; le condu
 - **Carte** : fichier PMTiles découpé à la mise en ligne, téléchargé une fois par l'appli, rangé en morceaux de 4 Mo dans IndexedDB et lu depuis la mémoire. Zone large par défaut (`carte/zone.txt`), à resserrer quand les communes des 16 tournées seront connues.
 - **Thème de nuit** : rues et noms éclaircis par rapport au thème sombre d'origine. Réglage définitif à l'étape 4, sur le téléphone, de nuit.
 
+## Demandes ajoutées par le conducteur (30/12/2026, soir)
+
+- **Tracker.** Quand il tourne avec un autre chauffeur, il lance un enregistrement du début à la fin : positions, arrêts, demi-tours. But : pouvoir refaire la même tournée seul. Fait à l'étape 1 (`src/trace/`). La trace reste sur le téléphone ; il l'envoie lui-même dans la conversation (bouton « Envoyer »). **Une trace brute ne va jamais dans ce dépôt public.**
+- **Le plus simple possible.** Un seul gros bouton par écran, pas de réglage à comprendre.
+- **Carte qui suit le camion**, orientée dans le sens de la marche, camion un peu sous le milieu pour voir devant. Si on déplace la carte à la main, un bouton « Recentrer » apparaît, et elle revient toute seule dès que le camion repart.
+- **Bandeau en haut** : nom de la rue où se trouve le camion, type de route en petit au-dessus. Sert à ne pas confondre deux rues collées. Le nom vient de la carte elle-même (`src/carte/rue.ts`).
+- **Plusieurs vues**, toujours centrées : boutons + et − (quatre niveaux), et « Tout » pour voir le trajet entier.
+- **Arrêts** : affichés ou cachés d'un toucher ; toucher un arrêt donne son heure et sa durée.
+- **Limitation de vitesse** dans un petit panneau en bas à droite : **pas encore fait**. La carte affichée ne contient pas cette donnée ; elle viendra avec les données de routes de l'étape 2 (champ `maxspeed` d'OpenStreetMap), là où elle est renseignée. Ne rien afficher quand elle manque.
+- **À faire ensuite, dans l'esprit de ces demandes** : mode « Suivre une trace » (guidage le long d'une tournée enregistrée, avec alerte si on s'en écarte), options sur les arrêts (collecte ou simple feu rouge, note sur un arrêt), prochaine rue annoncée dans le bandeau.
+
+### Règle de sécurité retenue
+
+Au début d'un enregistrement, l'appli demande « Qui conduit ? ». Si c'est le conducteur lui-même, aucun bouton ni geste sur la carte ne répond au-dessus de 5 km/h. Si c'est un collègue, tout reste utilisable.
+
 ## Écarts par rapport au cahier des charges
 
 - **Le vidage ne se fait pas au dépôt.** Le conducteur a précisé qu'il y a trois lieux distincts : le dépôt (départ et retour), le site de vidage, et la station de gaz. Conséquences pour l'étape 5 :
@@ -33,7 +48,7 @@ Le cahier des charges n'est pas dans ce dépôt public pour l'instant ; le condu
 
 ## Avancement
 
-### Étape 1 : essai technique — code écrit, en attente de l'essai sur iPhone
+### Étape 1 : essai technique et tracker — code écrit, en attente de l'essai sur iPhone
 
 Vérifié dans l'espace de travail (Chrome sans écran, carte d'essai fabriquée) :
 
@@ -43,15 +58,26 @@ Vérifié dans l'espace de travail (Chrome sans écran, carte d'essai fabriquée
 - site servi dans un sous-dossier, comme sur GitHub Pages ;
 - GPS simulé, écran allumé, copie du résultat ;
 - essai interrompu par une fermeture : le résultat mesuré avant est conservé ;
-- 21 tests automatiques.
+- trajet simulé (ligne droite, arrêt, demi-tour) : distance, arrêt et demi-tour retrouvés ; bandeau du nom de rue ; vues ; verrouillage des boutons en roulant ; retour automatique sur le camion ;
+- appli fermée en plein enregistrement puis rouverte : l'enregistrement reprend seul, sans perte ;
+- 47 tests automatiques.
 
 Pas encore vérifié, parce que seul un vrai iPhone peut le dire :
 
 - GPS continu pendant 30 minutes, appli installée sur l'écran d'accueil ;
 - écran qui reste allumé (annoncé fonctionnel à partir d'iOS 18.4 pour une appli installée) ;
 - voix française, avec et sans réseau ;
-- tenue du stockage de la carte d'un jour à l'autre.
+- tenue du stockage de la carte d'un jour à l'autre ;
+- un enregistrement de plusieurs heures (batterie, chauffe, mémoire) ;
+- l'envoi du fichier de trace par le menu de partage de l'iPhone ;
+- la qualité des arrêts et demi-tours repérés sur une vraie tournée (réglages dans `REGLAGES`, `src/trace/trace.ts`).
+
+Limite connue de l'iPhone : une appli web ne reçoit le GPS que si elle est à l'écran. Pendant un enregistrement, le téléphone doit donc rester sur cet écran, de préférence branché.
 
 Pas encore vérifié non plus : la découpe de la vraie carte (`outils/decouper-carte.sh`). Elle ne peut tourner que sur GitHub, l'espace de travail n'ayant pas accès à build.protomaps.com. Taille réelle de la carte inconnue tant qu'elle n'a pas tourné une fois.
+
+### Mise en ligne
+
+Le 30/12 au soir, les tâches GitHub Actions du compte restent en attente (« queued ») sans démarrer : le site n'est donc pas encore en ligne. Aucune erreur dans le projet. À revérifier.
 
 ### Étapes 2 à 7 : pas commencées

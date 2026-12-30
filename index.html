@@ -10,30 +10,45 @@
     <meta name="apple-mobile-web-app-title" content="Tournées" />
     <link rel="apple-touch-icon" href="icones/apple-touch-icon.png" />
     <link rel="icon" type="image/png" href="icones/icone-192.png" />
-    <title>Tournées · essai technique</title>
+    <title>Tournées · essai et enregistrement</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
     <header>
       <div>
         <h1>Tournées</h1>
-        <p class="etape">Étape 1 · essai technique</p>
+        <p class="etape">Étape 1 · essai et enregistrement</p>
       </div>
       <span id="reseau" class="pastille">…</span>
     </header>
 
     <div id="carte" aria-label="Carte">
       <p id="carte-vide">La carte s'affichera ici.</p>
+      <div id="haut">
+        <div id="rue" hidden>
+          <span id="rue-detail"></span>
+          <strong id="rue-nom"></strong>
+        </div>
+        <button id="b-arrets" type="button" aria-pressed="true" hidden>Arrêts affichés</button>
+      </div>
+      <div id="vues" hidden>
+        <button id="b-plus" type="button" aria-label="Voir de plus près">+</button>
+        <button id="b-moins" type="button" aria-label="Voir de plus loin">−</button>
+        <button id="b-tout" type="button" aria-label="Voir tout le trajet">Tout</button>
+      </div>
+      <button id="b-recentrer" type="button" hidden>Recentrer</button>
+      <p id="fiche-arret" hidden></p>
     </div>
 
     <main>
       <p id="installer" class="encart" hidden></p>
 
-      <p id="chrono" hidden><span id="chrono-temps">00:00</span><span class="sur"> / 30:00</span></p>
+      <p id="chrono" hidden><span id="chrono-temps">00:00</span></p>
+      <p id="stats" hidden></p>
 
       <div class="boutons">
         <button id="b-carte" type="button" class="principal" hidden>Télécharger la carte</button>
-        <button id="b-essai" type="button" class="principal">Démarrer l'essai</button>
+        <button id="b-essai" type="button" class="principal">Enregistrer une tournée</button>
         <div class="paire">
           <button id="b-voix" type="button">Dire la phrase</button>
           <button id="b-copier" type="button" disabled>Copier le résultat</button>
@@ -45,23 +60,29 @@
       <ul id="controles">
         <li id="c-carte" data-etat="attente">
           <span class="voyant" aria-hidden="true"></span>
-          <div><strong>Carte hors ligne</strong><span class="detail">Vérification…</span></div>
+          <div><strong><span class="long">Carte hors ligne</span><span class="court">Carte</span></strong><span class="detail">Vérification…</span></div>
         </li>
         <li id="c-gps" data-etat="attente">
           <span class="voyant" aria-hidden="true"></span>
-          <div><strong>Position GPS</strong><span class="detail">Démarre l'essai pour la tester.</span></div>
+          <div><strong><span class="long">Position GPS</span><span class="court">GPS</span></strong><span class="detail">Lance un enregistrement pour la tester.</span></div>
         </li>
         <li id="c-ecran" data-etat="attente">
           <span class="voyant" aria-hidden="true"></span>
-          <div><strong>Écran allumé</strong><span class="detail">Démarre l'essai pour le tester.</span></div>
+          <div><strong><span class="long">Écran allumé</span><span class="court">Écran</span></strong><span class="detail">Lance un enregistrement pour le tester.</span></div>
         </li>
         <li id="c-voix" data-etat="attente">
           <span class="voyant" aria-hidden="true"></span>
-          <div><strong>Voix française</strong><span class="detail">Vérification…</span></div>
+          <div><strong><span class="long">Voix française</span><span class="court">Voix</span></strong><span class="detail">Vérification…</span></div>
         </li>
       </ul>
 
-      <textarea id="rapport" readonly hidden rows="9" aria-label="Résultat de l'essai"></textarea>
+      <section id="traces" hidden>
+        <h2>Mes enregistrements</h2>
+        <p class="note">Une trace contient tes positions. Elle reste sur ce téléphone tant que tu ne l'envoies pas toi-même.</p>
+        <ul id="liste-traces"></ul>
+      </section>
+
+      <textarea id="rapport" readonly hidden rows="10" aria-label="Résultat technique"></textarea>
     </main>
 
     <div id="securite" class="voile" hidden>
@@ -70,6 +91,15 @@
         <p>Le téléphone est fixé sur son support.</p>
         <p>On ne touche l'écran qu'à l'arrêt.</p>
         <button id="b-securite" type="button" class="principal">J'ai compris</button>
+      </div>
+    </div>
+
+    <div id="confirmation" class="voile" hidden>
+      <div class="carton" role="dialog" aria-modal="true" aria-labelledby="confirmation-titre">
+        <h2 id="confirmation-titre"></h2>
+        <p id="confirmation-texte"></p>
+        <button id="b-oui" type="button" class="principal"></button>
+        <button id="b-non" type="button">Annuler</button>
       </div>
     </div>
 
