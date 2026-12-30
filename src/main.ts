@@ -117,9 +117,8 @@ el.bMoins.addEventListener('click', () => {
 el.bTout.addEventListener('click', () => {
   if (!refuseEnRoulant()) carte?.toutVoir();
 });
-el.bRecentrer.addEventListener('click', () => {
-  if (!refuseEnRoulant()) carte?.recentrer();
-});
+// « Recentrer » répond toujours, même en roulant : c'est le seul bouton qui ramène à l'écran de conduite.
+el.bRecentrer.addEventListener('click', () => carte?.recentrer());
 el.bArrets.addEventListener('click', () => {
   if (refuseEnRoulant()) return;
   const visibles = el.bArrets.getAttribute('aria-pressed') !== 'true';

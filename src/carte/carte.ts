@@ -320,8 +320,10 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
     maxZoom: 19,
     minZoom: Math.max(0, Math.min(8, entete.minZoom)),
     bounds: [entete.minLon, entete.minLat, entete.maxLon, entete.maxLat],
+    // Deux gestes seulement, déplacer et zoomer : l'orientation et l'inclinaison sont réglées par les vues.
     dragRotate: false,
     pitchWithRotate: false,
+    touchPitch: false,
     maxPitch: 60,
     style: {
       version: 8,
@@ -533,6 +535,10 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
   let capCamera = 0;
   let zoomCamera: number = ZOOMS[VUE_DEPART];
   let pitchCamera: number = INCLINAISONS[VUE_DEPART];
+  /** Au recentrage : ce qui sépare encore le centre de la carte du camion. Fond à zéro en une demi-seconde. */
+  let decalage = { lon: 0, lat: 0 };
+  /** La marge du haut, qui place le camion dans le bas de la carte. Elle aussi revient en douceur. */
+  let margeCamera = 0;
   let faitDepart = 0;
   let faitArrivee = 0;
   let faitAffiche = -1;
@@ -548,13 +554,19 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
     if (suivi === s) return;
     suivi = s;
     if (s) {
-      // La carte reprend là où elle est, puis rejoint le camion en douceur.
+      // La carte reprend exactement là où elle est, puis rejoint le camion en douceur : rien ne saute.
+      carte.stop();
       capCamera = carte.getBearing();
       zoomCamera = carte.getZoom();
       pitchCamera = carte.getPitch();
+      margeCamera = carte.getPadding().top ?? 0;
+      const centre = carte.getCenter();
+      const ici = pose ? glisse.a(performance.now()) : null;
+      decalage = ici ? { lon: centre.lng - ici.lon, lat: centre.lat - ici.lat } : { lon: 0, lat: 0 };
     }
     rappelSuivi?.(s);
   };
+  // Dès qu'un doigt déplace ou zoome la carte, elle cesse de suivre le camion : on regarde où on veut.
   const geste = (e: { originalEvent?: unknown }) => {
     if (!e.originalEvent) return;
     derniereAction = Date.now();
@@ -562,10 +574,28 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
   };
   carte.on('dragstart', geste);
   carte.on('zoomstart', geste);
+  // Tant que le doigt bouge, on ne reprend pas la main : le retour automatique attend la fin du geste.
+  carte.on('move', (e) => {
+    if (e.originalEvent) derniereAction = Date.now();
+  });
+  // L'état de la caméra, lisible de l'extérieur : il sert aux essais automatiques.
+  carte.on('moveend', () => {
+    conteneur.dataset.camera = `${carte.getZoom().toFixed(2)} ${carte.getPitch().toFixed(0)}`;
+  });
 
   const SANS_MARGE = { top: 0, bottom: 0, left: 0, right: 0 };
   /** Le camion est placé dans le bas de la carte : on voit plus loin devant. */
-  const margeSuivi = () => ({ ...SANS_MARGE, top: Math.round(conteneur.clientHeight * 0.4) });
+  const hautSuivi = () => Math.round(conteneur.clientHeight * 0.4);
+  /** Pose la caméra sur le camion, avec ce qu'il reste du retour en douceur. */
+  const viser = (ici: { lon: number; lat: number }) => {
+    carte.jumpTo({
+      center: [ici.lon + decalage.lon, ici.lat + decalage.lat],
+      zoom: zoomCamera,
+      pitch: pitchCamera,
+      bearing: capCamera,
+      padding: { ...SANS_MARGE, top: Math.round(margeCamera) },
+    });
+  };
 
   const image = (t: number) => {
     boucle = requestAnimationFrame(image);
@@ -581,7 +611,16 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
       capCamera += ecartSigne(ici.cap, capCamera) * k;
       zoomCamera += (ZOOMS[vue] - zoomCamera) * k;
       pitchCamera += (INCLINAISONS[vue] - pitchCamera) * k;
-      carte.jumpTo({ center: [ici.lon, ici.lat], zoom: zoomCamera, pitch: pitchCamera, bearing: capCamera, padding: margeSuivi() });
+      margeCamera += (hautSuivi() - margeCamera) * k;
+      decalage.lon *= 1 - k;
+      decalage.lat *= 1 - k;
+      // Moins de dix centimètres : le retour est fini, la carte colle au camion.
+      if (Math.abs(decalage.lon) + Math.abs(decalage.lat) < 1e-6) decalage = { lon: 0, lat: 0 };
+      if (Math.abs(hautSuivi() - margeCamera) < 0.5) margeCamera = hautSuivi();
+      // Arrivée à un cheveu de la vue choisie, la caméra s'y pose exactement.
+      if (Math.abs(ZOOMS[vue] - zoomCamera) < 0.01) zoomCamera = ZOOMS[vue];
+      if (Math.abs(INCLINAISONS[vue] - pitchCamera) < 0.1) pitchCamera = INCLINAISONS[vue];
+      viser(ici);
     }
     if (chargee) {
       const dernier = trace.ligne[trace.ligne.length - 1];
@@ -595,7 +634,15 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
       }
     }
     // Tout est en place : on arrête de redessiner jusqu'à la prochaine position.
-    const pose_ = ici.u >= 1 && Math.abs(ecartSigne(ici.cap, capCamera)) < 0.3 && Math.abs(ZOOMS[vue] - zoomCamera) < 0.01 && Math.abs(INCLINAISONS[vue] - pitchCamera) < 0.1;
+    const cameraPosee =
+      !suivi ||
+      (Math.abs(ecartSigne(ici.cap, capCamera)) < 0.3 &&
+        zoomCamera === ZOOMS[vue] &&
+        pitchCamera === INCLINAISONS[vue] &&
+        decalage.lon === 0 &&
+        decalage.lat === 0 &&
+        margeCamera === hautSuivi());
+    const pose_ = ici.u >= 1 && cameraPosee;
     if (pose_ || !pose) {
       cancelAnimationFrame(boucle);
       boucle = null;
@@ -630,7 +677,9 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
           capCamera = ici.cap;
           zoomCamera = ZOOMS[vue];
           pitchCamera = INCLINAISONS[vue];
-          carte.jumpTo({ center: [ici.lon, ici.lat], zoom: zoomCamera, pitch: pitchCamera, bearing: capCamera, padding: margeSuivi() });
+          margeCamera = hautSuivi();
+          decalage = { lon: 0, lat: 0 };
+          viser(ici);
         }
       }
       if (!suivi && roule && Date.now() - derniereAction >= RETOUR_AUTO_MS) definirSuivi(true);

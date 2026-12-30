@@ -113,6 +113,7 @@ Vérifié dans l'espace de travail (Chrome sans écran, carte d'essai fabriquée
 - la flèche est dessinée à une trentaine d'endroits différents en deux secondes, pour deux positions du GPS ;
 - un endroit marqué pendant l'enregistrement (« Marche arrière »), retrouvé dans la liste, puis rappelé sous la consigne pendant le guidage ;
 - une tournée renommée, son nom gardé dans le fichier envoyé ;
+- le recentrage de la carte : 26 contrôles avec de vrais gestes de doigt (`outils/essai-recentrage.mjs`) ;
 - 94 tests automatiques.
 
 Pas encore vérifié, parce que seul un vrai iPhone peut le dire :
@@ -147,6 +148,19 @@ Déjà présents chez nous : reprise après fermeture, écran allumé, envoi du 
 ### Camion et couleur (30/12)
 
 Demande : « un truc mieux que cette flèche », et du bleu plutôt que l'orange. La flèche est remplacée par un camion-benne vu du dessus (cabine bleue, benne blanche, trémie verte, phares allumés), dans un rond bleu. Il reste face à l'écran : couché sur la carte inclinée, il était écrasé et illisible. Le trajet et le bouton principal passent au bleu `#3ea6ff`, celui de l'icône de l'appli.
+
+### Recentrer (30/12)
+
+Demande : un bouton qui ramène la carte sur le camion après l'avoir déplacée ou zoomée, et qui la garde dessus. « Faut pas qu'il y ait de bug. » Le bouton existait, mais ne se voyait que quand la carte avait quitté le camion : le conducteur ne l'avait jamais vu.
+
+- Dès qu'un doigt déplace ou zoome la carte, elle cesse de suivre et le gros bouton bleu « Recentrer » prend la place de la plaque de rue. Un appui : retour en douceur (une demi-seconde, sans saut) à la vue de conduite, et la carte suit de nouveau.
+- « Recentrer » répond **même en roulant** : c'est le seul bouton qui le fait, parce qu'il ramène à l'écran de conduite. Les autres restent bloqués au-dessus de 5 km/h pour le conducteur.
+- Si la carte n'est pas sur le camion quand il repart, elle revient seule au bout de 5 s sans geste.
+- Deux gestes seulement sur la carte : déplacer et zoomer. L'inclinaison à deux doigts est coupée, les vues s'en chargent.
+- **Bug trouvé et corrigé** : en route, un message affiché sous la carte changeait la hauteur de la carte en arrivant et en repartant. Tous les boutons posés sur la carte bougeaient alors d'une cinquantaine de pixels, et un appui pouvait tomber à côté. Les messages en route sont maintenant une bulle posée sur la carte, qui ne pousse rien.
+- Les compteurs du bas gardent leur hauteur ; une longue valeur (« 11:58:40 », « 138,2 km ») est écrite plus petit.
+
+Contrôlé par `outils/essai-recentrage.mjs`, avec de vrais gestes de doigt dans Chrome : 26 contrôles (déplacer, pincer dans les deux sens, « Tout », + et −, gestes dans le désordre, en roulant, en guidage, message qui arrive et repart), rejoués quatre fois, plus 24 recentrages à la suite. Pas encore essayé sur un vrai iPhone.
 
 ### Mise en ligne
 

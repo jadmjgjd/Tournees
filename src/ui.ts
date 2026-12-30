@@ -20,6 +20,7 @@ export const el = {
   consigneSuiteFleche: $('consigne-suite-fleche'),
   consigneSuiteRue: $('consigne-suite-rue'),
   consigneMarque: $('consigne-marque'),
+  annonce: $('annonce'),
   bMarquer: $<HTMLButtonElement>('b-marquer'),
   marques: $('marques'),
   choixMarques: $('choix-marques'),
@@ -71,12 +72,18 @@ export function voyant(id: string, etat: Etat, detail: string): void {
 let minuterieMessage: number | undefined;
 /** Affiche un message. Quand la carte prend tout l'écran, il s'efface tout seul pour ne pas l'encombrer. */
 export function dire(texte: string): void {
-  el.message.textContent = texte;
+  const enRoute = document.body.classList.contains('en-route');
   window.clearTimeout(minuterieMessage);
-  if (document.body.classList.contains('en-route')) {
+  // En route, le message est une bulle posée sur la carte, qui s'efface seule. Sous la carte, il changerait
+  // la hauteur de la carte en arrivant et en partant, et les boutons bougeraient sous le doigt.
+  el.message.textContent = enRoute ? '' : texte;
+  el.annonce.textContent = enRoute ? texte : '';
+  el.annonce.hidden = !enRoute || texte === '';
+  if (enRoute && texte !== '') {
     minuterieMessage = window.setTimeout(() => {
-      if (document.body.classList.contains('en-route')) el.message.textContent = '';
-    }, 8000);
+      el.annonce.hidden = true;
+      el.annonce.textContent = '';
+    }, 7000);
   }
 }
 
@@ -165,9 +172,14 @@ export function majInstruments(cases: [string, string][]): void {
     c.hidden = !contenu;
     if (!contenu) return;
     c.querySelector('dt')!.textContent = contenu[0];
-    c.querySelector('dd')!.textContent = contenu[1];
+    const valeur = c.querySelector('dd')!;
+    valeur.textContent = contenu[1];
+    // Une longue valeur (« 5:12:40 », « 38,2 km ») est écrite plus petit pour tenir dans sa case, sans rien pousser.
+    // Quatre cases : cinq caractères tiennent en grand. Trois cases, plus larges : sept.
+    const enGrand = cases.length > 3 ? 5 : 7;
+    valeur.dataset.longueur = String(Math.min(8, 5 + Math.max(0, contenu[1].length - enGrand)));
   });
-  el.instruments.style.gridTemplateColumns = `repeat(${cases.length}, 1fr)`;
+  el.instruments.style.gridTemplateColumns = `repeat(${cases.length}, minmax(0, 1fr))`;
 }
 
 /** Le cadran de vitesse. Sous 2 km/h, le GPS tremble plus que le camion ne bouge : on affiche zéro. */

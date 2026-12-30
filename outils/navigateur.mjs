@@ -71,6 +71,8 @@ export async function ouvrir({ site, carte, port = 4179, largeur = 390, hauteur 
     erreurs,
     adresse: `${origine}/tournees/`,
     texte,
+    /** Le message affiché : la bulle sur la carte pendant la route, la ligne sous les boutons sinon. */
+    message: async () => (await texte('#annonce')) || (await texte('#message')) || null,
     detail: (id) => page.$eval(`#${id}`, (li) => `${li.dataset.etat} | ${li.querySelector('.detail').textContent}`),
     attendreEtat: (id, etat, ms = 30000) => page.waitForFunction((i, e) => document.getElementById(i).dataset.etat === e, { timeout: ms }, id, etat),
     fermer: async () => {

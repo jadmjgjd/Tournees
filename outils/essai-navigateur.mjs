@@ -50,7 +50,7 @@ await rouler(12, +1);
 resultat.rueEnRoulant = `${await texte('#rue-detail')} / ${await texte('#rue-nom')}`;
 resultat.vitesseEnRoulant = await texte('#vitesse');
 await page.click('#b-moins');
-resultat.boutonEnRoulant = await texte('#message');
+resultat.boutonEnRoulant = await n.message();
 await capture('3-enregistrement.png');
 await attendre(5);
 // À l'arrêt, on marque l'endroit : une marche arrière.
@@ -60,7 +60,7 @@ resultat.choixMarques = await page.$$eval('#choix-marques button', (b) => b.map(
 await capture('3b-marquer.png');
 await page.evaluate(() => [...document.querySelectorAll('#choix-marques button')].find((b) => b.textContent === 'Marche arrière').click());
 await pause(300);
-resultat.apresMarque = await texte('#message');
+resultat.apresMarque = await n.message();
 resultat.signalGps = await texte('#gps-court');
 await attendre(4);
 resultat.pendantArret = await texte('#instruments');
@@ -94,7 +94,7 @@ await pause(1000);
 await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
 await page.reload({ waitUntil: 'load' });
 await page.waitForFunction(() => document.body.classList.contains('en-route'), { timeout: 15000 });
-resultat.repriseMessage = await texte('#message');
+resultat.repriseMessage = await n.message();
 await rouler(5, -1);
 await attendre(6);
 await page.click('#b-essai');
@@ -117,7 +117,7 @@ await capture('4-apres-enregistrement.png');
 // 3. Une trace reçue en fichier, puis le guidage dessus, sans rouler.
 await (await page.$('#f-trace')).uploadFile(tournee);
 await page.waitForFunction(() => document.querySelectorAll('#liste-traces li').length === 2, { timeout: 10000 });
-resultat.apresAjout = await texte('#message');
+resultat.apresAjout = await n.message();
 await page.evaluate(() => document.querySelector('#liste-traces li .grille button').click());
 await page.waitForFunction(() => document.body.classList.contains('guidage'), { timeout: 10000 });
 resultat.consignes = [];

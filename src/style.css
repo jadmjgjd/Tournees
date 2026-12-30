@@ -232,15 +232,41 @@ button:focus-visible {
 }
 
 /* La consigne, en haut : flèche, distance, rue à prendre. */
-#consigne {
+#haut {
   position: absolute;
   z-index: 3;
   top: calc(8px + env(safe-area-inset-top));
   left: 8px;
   right: 8px;
   display: grid;
+  gap: 8px;
   justify-items: start;
   pointer-events: none;
+}
+
+#consigne {
+  justify-self: stretch;
+  display: grid;
+  justify-items: start;
+}
+
+/* Les messages pendant la route : une bulle posée sur la carte. Elle ne change la taille de rien :
+   aucun bouton ne bouge sous le doigt quand elle arrive ou s'en va. Elle laisse libre la colonne de boutons. */
+#annonce {
+  max-width: calc(100% - 72px);
+  margin: 0;
+  padding: 9px 14px;
+  border-radius: 16px;
+  background: rgb(15 21 36 / 0.94);
+  box-shadow: 0 6px 14px rgb(0 0 0 / 0.4);
+  color: var(--texte);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+body:not(.en-route) #annonce {
+  display: none;
 }
 
 #consigne-principale {
@@ -466,21 +492,36 @@ button:focus-visible {
   overflow-wrap: anywhere;
 }
 
+/* « Recentrer » : n'apparaît que si la carte a quitté le camion, à la place de la plaque de rue. Gros, bleu, impossible à rater. */
 #b-recentrer {
   position: absolute;
   z-index: 3;
   left: 50%;
   bottom: 18px;
-  min-height: 56px;
-  padding: 12px 28px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 62px;
+  padding: 12px 28px 12px 22px;
   border-radius: 999px;
-  background: var(--texte);
+  background: var(--azur);
   box-shadow:
-    0 5px 0 #9aa7bd,
+    0 5px 0 var(--azur-tranche),
     0 8px 18px rgb(0 0 0 / 0.45);
-  color: var(--nuit);
-  font-size: 20px;
+  color: #04203f;
+  font-size: 22px;
+  font-weight: 900;
+  white-space: nowrap;
   transform: translateX(-50%);
+}
+
+#b-recentrer[hidden] {
+  display: none;
+}
+
+#b-recentrer svg {
+  width: 30px;
+  height: 30px;
 }
 
 #b-recentrer:active {
@@ -567,13 +608,26 @@ main {
   line-height: 1.2;
 }
 
+/* La hauteur de ligne est fixe : une valeur écrite plus petit ne change pas la hauteur du panneau. */
 #instruments dd {
   margin: 0;
   font-size: 25px;
   font-weight: 900;
-  line-height: 1.05;
+  line-height: 27px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+#instruments dd[data-longueur='6'] {
+  font-size: 22px;
+}
+
+#instruments dd[data-longueur='7'] {
+  font-size: 19px;
+}
+
+#instruments dd[data-longueur='8'] {
+  font-size: 16.5px;
 }
 
 .boutons {
@@ -913,9 +967,9 @@ body.en-route #b-essai {
   font-size: 19px;
 }
 
+/* En route, les messages passent par la bulle posée sur la carte, jamais par ici. */
 body.en-route #message {
-  order: 4;
-  font-size: 14px;
+  display: none;
 }
 
 /* En guidage, les vérifications techniques n'ont pas leur place : seul le chemin compte. */
