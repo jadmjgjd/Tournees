@@ -1,0 +1,9 @@
+node_modules/
+dist/
+dev-dist/
+carte-prete/
+*.pmtiles
+.DS_Store
+
+# Le cahier des charges reste hors du dépôt public tant que le conducteur ne l'a pas décidé.
+docs/cahier-des-charges.md
