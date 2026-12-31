@@ -261,4 +261,13 @@ Toujours réglé sans données réelles. Le fichier de la tournée du 31/12 cont
 
 **Constat du conducteur (7 h 18)** : « en général, quand je reviens dans l'appli, on dirait que ça bugue ; il faudrait vraiment qu'elle tourne en arrière-plan ». À traiter au point d'après-tournée : soit combler les trous avec Open GPX Tracker, soit une vraie appli iPhone.
 
+
+**Fin de collecte et vidage (7 h 36).** « Ce serait bien de savoir où on a arrêté la tournée. Et quand on met vidé, ça met le GPS directement à l'adresse de vidage. » Le camion est plein à un endroit qui change d'un jour à l'autre : de là il faut aller vider, puis revenir où on s'était arrêté. À faire :
+
+- retenir les lieux fixes (vidage, dépôt, gaz) d'après les marques posées sur place, sans avoir à saisir d'adresse ;
+- à « Fin du tour », proposer « Aller au vidage », puis « Reprendre la tournée » pour revenir au point d'arrêt ;
+- l'appli ne sait pas encore calculer un trajet sur des rues non enregistrées (étape 2 du cahier des charges) ; en attendant, ces deux boutons peuvent ouvrir Plans ou Waze sur le bon point.
+
+Le 31/12, la collecte s'est arrêtée vers 7 h 36 (heure de son message) : couper la tournée là dans sa trace.
+
 ### Étapes 2 à 7 : pas commencées
