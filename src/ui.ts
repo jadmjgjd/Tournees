@@ -54,6 +54,8 @@ export const el = {
   bMoins: $<HTMLButtonElement>('b-moins'),
   bTout: $<HTMLButtonElement>('b-tout'),
   bArrets: $<HTMLButtonElement>('b-arrets'),
+  bSon: $<HTMLButtonElement>('b-son'),
+  limite: $('limite'),
   bRecentrer: $<HTMLButtonElement>('b-recentrer'),
   ficheArret: $('fiche-arret'),
   installer: $('installer'),

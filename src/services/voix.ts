@@ -12,6 +12,41 @@ export interface ServiceVoix {
   etat(): Promise<EtatVoix>;
   /** Dit le texte. La promesse est rejetée si le téléphone refuse. */
   dire(texte: string): Promise<void>;
+  /** Arrête net la phrase en cours. */
+  taire(): void;
+}
+
+/**
+ * La même voix, avec un interrupteur. Coupée, elle ne dit plus rien et ne signale pas de panne :
+ * le guidage continue à l'écran, en silence.
+ */
+export class VoixCoupable implements ServiceVoix {
+  private muette = false;
+
+  constructor(private readonly voix: ServiceVoix) {}
+
+  get coupee(): boolean {
+    return this.muette;
+  }
+
+  /** Coupe ou remet le son. En coupant, la phrase en cours s'arrête. */
+  couper(coupee: boolean): void {
+    this.muette = coupee;
+    if (coupee) this.voix.taire();
+  }
+
+  etat(): Promise<EtatVoix> {
+    return this.voix.etat();
+  }
+
+  async dire(texte: string): Promise<void> {
+    if (this.muette) return;
+    return this.voix.dire(texte);
+  }
+
+  taire(): void {
+    this.voix.taire();
+  }
 }
 
 export class VoixNavigateur implements ServiceVoix {
@@ -44,6 +79,10 @@ export class VoixNavigateur implements ServiceVoix {
     const v = await this.chercherVoix();
     if (!v) return { disponible: false, nom: null, horsLigne: null };
     return { disponible: true, nom: `${v.name} (${v.lang})`, horsLigne: v.localService };
+  }
+
+  taire(): void {
+    if (this.supporte()) speechSynthesis.cancel();
   }
 
   async dire(texte: string): Promise<void> {

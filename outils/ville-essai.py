@@ -306,7 +306,26 @@ def ecrire_trace(sortie):
     print(f"Tournée d'essai : {round(distance)} m, {round(t / 60)} min, {len(arrets)} arrêts, {len(points)} points, dans {sortie}")
 
 
+def ecrire_limites(chemin):
+    """Les limitations de la ville d'essai, au format de l'appli : 50 sur les deux grands axes, 30 ailleurs."""
+    voies = []
+    for nom, grand, ligne in rues():
+        voie = [50 if grand else 30]
+        x = y = 0
+        for mx, my in ligne:
+            lon, lat = vers_geo(mx, my)
+            px, py = round(lon * 100000), round(lat * 100000)
+            voie += [px - x, py - y]
+            x, y = px, py
+        voies.append(voie)
+    with open(chemin, "w", encoding="utf-8") as fichier:
+        json.dump({"format": "tournees-limites", "version": 1, "date": "2026-12-31", "zone": [5.71, 45.18, 5.74, 45.20], "voies": voies}, fichier)
+    print(f"Limitations d'essai : {len(voies)} voies dans {chemin}")
+
+
 if __name__ == "__main__":
     ecrire_carte(sys.argv[1])
+    # Les limitations vont à côté de la carte, sous le même nom.
+    ecrire_limites(sys.argv[1].replace(".pmtiles", ".limites.json"))
     if len(sys.argv) > 2:
         ecrire_trace(sys.argv[2])

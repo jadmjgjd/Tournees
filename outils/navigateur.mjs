@@ -29,6 +29,8 @@ export async function ouvrir({ site, carte, port = 4179, largeur = 390, hauteur 
   await cp(site, join(racine, 'tournees'), { recursive: true });
   await mkdir(join(racine, 'tournees', 'carte'), { recursive: true });
   await cp(carte, join(racine, 'tournees', 'carte', 'grenoble.pmtiles'));
+  // Les limitations de vitesse d'essai, fabriquées à côté de la carte : servies au même endroit que sur le vrai site.
+  await cp(carte.replace(/\.pmtiles$/, '.limites.json'), join(racine, 'tournees', 'carte', 'limites.json')).catch(() => undefined);
 
   const serveur = createServer(async (req, res) => {
     try {

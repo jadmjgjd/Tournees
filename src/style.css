@@ -221,6 +221,23 @@ button:focus-visible {
   color: var(--discret);
 }
 
+/* Le bouton du son : haut-parleur avec ses ondes quand la voix parle, barré quand elle est coupée. */
+#b-son .barre {
+  display: none;
+}
+
+#b-son[aria-pressed='false'] {
+  color: #ff8a80;
+}
+
+#b-son[aria-pressed='false'] .ondes {
+  display: none;
+}
+
+#b-son[aria-pressed='false'] .barre {
+  display: inline;
+}
+
 #vues {
   position: absolute;
   z-index: 2;
@@ -399,7 +416,7 @@ body:not(.en-route) #annonce {
 /* « Marquer ici » : au-dessus du cadran de vitesse, sous le pouce gauche. */
 #b-marquer {
   left: 10px;
-  bottom: 106px;
+  bottom: 124px;
   color: var(--soleil);
 }
 
@@ -415,8 +432,10 @@ body:not(.en-route) #annonce {
   font-weight: 900;
 }
 
+/* À droite, mais pas sous la colonne de boutons de la carte. */
 #consigne-bac[data-cote='droite'] {
   justify-self: end;
+  margin-right: 64px;
 }
 
 #consigne-bac[data-cote='deux'] {
@@ -425,9 +444,10 @@ body:not(.en-route) #annonce {
 
 /* Un endroit marqué qui approche : une étiquette jaune sous la consigne. */
 #consigne-marque {
+  max-width: calc(100% - 64px);
   margin: 8px 0 0;
   padding: 8px 16px;
-  border-radius: 999px;
+  border-radius: 22px;
   background: var(--soleil);
   box-shadow: 0 6px 14px rgb(0 0 0 / 0.4);
   color: #2b1c00;
@@ -465,6 +485,40 @@ body:not(.en-route) #annonce {
   font-size: 12px;
   font-weight: 800;
   line-height: 1.1;
+}
+
+/* Au-dessus de la limite, le chiffre du compteur passe au rouge. */
+#vitesse[data-depasse='true'] strong {
+  color: #ff6b61;
+}
+
+/* Le panneau de limitation : accroché en haut à droite du compteur, comme un vrai panneau rond. */
+#limite {
+  position: absolute;
+  top: -22px;
+  right: -12px;
+  display: grid;
+  place-content: center;
+  width: 44px;
+  height: 44px;
+  border: 5px solid #e0322d;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 3px 8px rgb(0 0 0 / 0.45);
+  color: #14161c;
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+#limite[hidden] {
+  display: none;
+}
+
+#limite[data-chiffres='3'] {
+  font-size: 14px;
+  letter-spacing: -0.5px;
 }
 
 /* La plaque de rue : bleu émaillé, filet blanc, lettres blanches. */
@@ -1067,14 +1121,41 @@ body.en-route #carte {
 }
 
 body.en-route .rond {
-  width: 58px;
-  height: 58px;
-  font-size: 17px;
+  width: 54px;
+  height: 54px;
+  font-size: 16px;
 }
 
 body.en-route .rond svg {
-  width: 28px;
-  height: 28px;
+  width: 27px;
+  height: 27px;
+}
+
+/* En route, la colonne a cinq boutons : elle part du bas (au-dessus de la plaque de rue) pour ne pas monter
+   sous la consigne. */
+body.en-route #vues {
+  top: auto;
+  bottom: 84px;
+  gap: 10px;
+  transform: none;
+}
+
+/* Petit téléphone tenu debout : la carte est basse, la colonne passe sur deux rangs pour rester sous la consigne. */
+@media (orientation: portrait) and (max-height: 740px) {
+  body.en-route #vues {
+    grid-template-columns: repeat(2, auto);
+  }
+}
+
+/* À l'accueil, la carte est petite : la colonne part du haut, et le bouton du son n'y est pas (il sert en route). */
+body:not(.en-route) #vues {
+  top: 6px;
+  gap: 8px;
+  transform: none;
+}
+
+body:not(.en-route) #b-son {
+  display: none;
 }
 
 body.en-route main {
@@ -1308,13 +1389,17 @@ body.guidage #controles {
     padding: 8px 14px 8px 10px;
   }
 
-  #vues {
-    gap: 8px;
+  /* Cinq boutons sur une carte basse : une seule colonne serrée, centrée en hauteur, à droite des bandeaux. */
+  body.en-route #vues {
+    top: 50%;
+    bottom: auto;
+    gap: 6px;
+    transform: translateY(-50%);
   }
 
   body.en-route .rond {
-    width: 50px;
-    height: 50px;
+    width: 44px;
+    height: 44px;
   }
 
   body.en-route .rond svg {
@@ -1327,8 +1412,9 @@ body.guidage #controles {
     transform-origin: bottom left;
   }
 
+  /* Au-dessus du compteur et de son panneau de limitation. */
   #b-marquer {
-    bottom: 92px;
+    bottom: 108px;
   }
 
   /* Les fenêtres : larges et basses, avec les choix sur trois colonnes. */

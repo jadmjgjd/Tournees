@@ -14,6 +14,7 @@ import { dureesConnues, type FicheTrace, type JournalTraces } from './trace/jour
 import { valableLeJour } from './trace/jours';
 import { ruesAjoutees } from './trace/rattachement';
 import { capVers, distance, distanceLisible, precisionLisible, tropFloue } from './trace/trace';
+import { majLimite, oublierLimite } from './ecran-limite';
 import { demander, dire, el, fleche, heure, majInstruments, majPlaque, majVitesse } from './ui';
 
 /** La voix annonce un virage à ces distances (m), une fois chacune. */
@@ -160,6 +161,7 @@ function surPosition(p: Position): void {
   a.etat = e;
   const carte = a.dep.carte();
   majVitesse(p.vitesse);
+  majLimite(p);
   if (carte) {
     // Tant que le camion suit le parcours, la flèche est posée sur la ligne et tournée dans son sens :
     // les quelques mètres d'erreur du GPS ne la font pas flotter à côté de la rue.
@@ -252,6 +254,7 @@ export async function lancerGuidage(fiche: FicheTrace, essai: boolean, dep: Depe
   el.rue.hidden = true;
   el.vitesse.hidden = false;
   majVitesse(null);
+  oublierLimite();
   el.bEssai.textContent = essai ? "Arrêter l'essai" : 'Quitter le guidage';
   el.bEssai.classList.replace('principal', 'arret');
   el.consigne.hidden = false;
@@ -297,6 +300,7 @@ export async function quitterGuidage(): Promise<void> {
   el.consigneBac.hidden = true;
   el.rue.hidden = true;
   el.vitesse.hidden = true;
+  oublierLimite();
   el.bRecentrer.hidden = true;
   el.instruments.hidden = true;
   el.bEssai.textContent = 'Enregistrer une tournée';

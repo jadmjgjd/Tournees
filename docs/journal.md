@@ -309,4 +309,14 @@ Reste à vérifier sur son iPhone avant la prochaine tournée : que « Faire une
 
 **Cause confirmée (10 h 38 et 10 h 47).** Le conducteur : « j'étais en navigation privée », puis « j'avais fermé l'onglet ». La tournée du 31/12 est donc perdue pour de bon ; la tournée 13 est à réenregistrer au prochain lundi ou jeudi. Avant cela, de son côté : sortir de la navigation privée, installer l'appli sur l'écran d'accueil, et faire un essai d'une minute de « Faire une copie » (le partage n'a jamais été vu sur son iPhone).
 
+**L'appli est installée sur l'écran d'accueil (capture de 10 h 50).** Plus de barre Safari, carte téléchargée. Trois demandes dans la foulée :
+
+- **Bouton du son.** Cinquième bouton rond de la carte, sous celui des arrêts, là où le conducteur l'a dessiné. Coupé, la voix ne dit plus rien (guidage, rappels, annonces d'enregistrement) ; le choix est gardé ; « Dire la phrase » parle quand même, puisque c'est demandé exprès. Le bouton n'est pas à l'accueil (la carte y est trop petite, et il sert en route).
+- **Panneau de limitation.** Rond blanc cerclé de rouge, accroché en haut à droite du compteur ; le chiffre du compteur passe au rouge au-dessus de la limite (deux km/h de tolérance). Les limitations viennent d'OpenStreetMap : `outils/limites.mjs` les récupère sur GitHub à la mise en ligne (une fois par mois, gardées en cache), les met dans `carte/limites.json` (une ligne par voie : limite, premier point, puis écarts au mètre) et publie un résumé dans `carte/limites-resume.json`. L'appli garde le fichier sur le téléphone et le reprend toutes les deux semaines. Règle : on ne devine rien. Pas d'étiquette dans OpenStreetMap, pas de panneau (seule la zone de rencontre vaut 20 d'office). La limite propre aux poids lourds passe devant quand elle est plus basse. `src/carte/limites.ts` est sans dépendance : le même code sert à l'appli, aux essais et au contrôle fait sur GitHub (chaque voie tirée doit rendre sa propre limite).
+- **Bouton « Tout ».** Il montre déjà toute la tournée (enregistrée ou guidée) ; sans rien d'enregistré, il montre toute la carte, ce qu'a vu le conducteur à 0 m.
+
+Pour loger cinq boutons : en route la colonne part du bas (au-dessus de la plaque de rue), les bandeaux « bac » et « marque » ne passent plus dessous, deux rangs sur petit téléphone debout, une colonne serrée téléphone couché. Contrôlé par `outils/essai-son-limite.mjs` et `tests/limites.test.ts`.
+
+Jamais vu sur le terrain : la justesse des limitations d'OpenStreetMap autour de Grenoble. Au conducteur de dire si le panneau colle aux vrais panneaux.
+
 ### Étapes 2 à 7 : pas commencées

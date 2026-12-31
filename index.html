@@ -60,6 +60,14 @@
         <button id="b-arrets" type="button" class="rond" aria-label="Afficher ou cacher les arrêts" aria-pressed="true">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5" /><circle cx="12" cy="12" r="1.6" fill="currentColor" /></svg>
         </button>
+        <!-- Le son : allumé, la voix parle ; éteint (haut-parleur barré), l'appli se tait. -->
+        <button id="b-son" type="button" class="rond" aria-label="Couper ou remettre le son" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 9.5h3.2L11.5 6v12l-4.3-3.5H4z" fill="currentColor" stroke-linejoin="round" />
+            <path class="ondes" d="M15 9.2a4 4 0 0 1 0 5.6M17.6 6.8a7.4 7.4 0 0 1 0 10.4" />
+            <path class="barre" d="M15.5 9.5l5 5M20.5 9.5l-5 5" />
+          </svg>
+        </button>
       </div>
 
       <button id="b-marquer" type="button" class="pilule" hidden>Marquer ici</button>
@@ -67,6 +75,8 @@
       <div id="vitesse" hidden>
         <strong id="vitesse-valeur">0</strong>
         <span>km/h</span>
+        <!-- La vitesse maximale de la rue, comme sur un panneau : rond blanc cerclé de rouge. -->
+        <b id="limite" hidden></b>
       </div>
 
       <!-- La rue où se trouve le camion, comme sur une plaque de rue. -->

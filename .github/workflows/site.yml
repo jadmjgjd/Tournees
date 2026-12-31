@@ -43,6 +43,31 @@ jobs:
       - run: node outils/verifier-carte.mjs carte-prete/grenoble.pmtiles
       - run: mkdir -p dist/carte && cp carte-prete/grenoble.pmtiles dist/carte/grenoble.pmtiles
 
+      # Les limitations de vitesse (OpenStreetMap), reprises une fois par mois. C'est un plus : si la récupération
+      # échoue, le site est publié avec les précédentes, ou sans, et l'appli n'affiche alors pas de panneau.
+      - name: Mois en cours
+        id: mois
+        run: echo "mois=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      - name: Limitations déjà prêtes ?
+        id: limites
+        uses: actions/cache@v6
+        with:
+          path: limites-pretes
+          key: limites-v1-${{ steps.mois.outputs.mois }}-${{ hashFiles('carte/zone.txt', 'outils/limites.mjs', 'outils/limites-osm.mjs', 'src/carte/limites.ts') }}
+          restore-keys: limites-v1-
+      - name: Récupérer les limitations
+        if: steps.limites.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: node --experimental-strip-types outils/limites.mjs limites-pretes/limites.json limites-pretes/resume.json
+      - name: Publier les limitations
+        run: |
+          if [ -s limites-pretes/limites.json ]; then
+            cp limites-pretes/limites.json dist/carte/limites.json
+            cp limites-pretes/resume.json dist/carte/limites-resume.json
+          else
+            echo "::warning::Pas de limitations de vitesse dans cette mise en ligne."
+          fi
+
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist

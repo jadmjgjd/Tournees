@@ -52,7 +52,7 @@ const examiner = (dedans, separes) =>
     separes,
   );
 
-const ROUTE = ['#collecte #b-gauche', '#collecte #b-recul', '#collecte #b-droite', '#instruments', '#b-essai', '#vitesse', '#b-marquer', '#vues'];
+const ROUTE = ['#collecte #b-gauche', '#collecte #b-recul', '#collecte #b-droite', '#instruments', '#b-essai', '#vitesse', '#b-marquer', '#vues', '#b-son', '#limite'];
 const SEPARES = [
   ['#vitesse', '#rue'],
   ['#vitesse', '#b-marquer'],
@@ -65,6 +65,10 @@ const SEPARES = [
   ['#b-gauche', '#b-droite'],
   ['#instruments', '#b-essai'],
   ['#b-recentrer', '#vitesse'],
+  ['#limite', '#b-marquer'],
+  ['#limite', '#rue'],
+  ['#limite', '#vues'],
+  ['#b-son', '#haut'],
 ];
 
 let x = -330;

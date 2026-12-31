@@ -13,7 +13,9 @@ import '@fontsource/nunito/latin-900.css';
 import './style.css';
 import { chargerCarte, infoServeur, telechargerCarte, type FicheCarte } from './carte/archive';
 import { creerCarte, type Carte, type RueTouchee } from './carte/carte';
+import { chargerLimites } from './carte/limites-source';
 import { SuiviRue } from './carte/rue';
+import { brancherLimites, majLimite, oublierLimite } from './ecran-limite';
 import { guidageEnCours, lancerGuidage, quitterGuidage, type Dependances } from './ecran-guidage';
 import { bilan, decrireAppareil, noterPosition, noterReseau, noterVisibilite, nouvelEssai, rapport, terminer, type Contexte, type EtatEssai } from './essai';
 import { EcranNavigateur } from './services/ecran';
@@ -22,12 +24,14 @@ import { JOURS, jourDe, joursLisibles, ordreAccueil, tourneeDuJour, valableLeJou
 import { marqueDeRue, ruesAjoutees } from './trace/rattachement';
 import { PositionNavigateur, type ErreurPosition, type Position } from './services/position';
 import { StockageIndexedDB, navigationPrivee } from './services/stockage';
-import { VoixNavigateur, type EtatVoix } from './services/voix';
+import { VoixNavigateur, type EtatVoix, VoixCoupable } from './services/voix';
 import { dureesConnues, JournalTraces, type FicheTrace } from './trace/journal';
 import { Enregistreur, distanceLisible, estCollecte, placeDuBac, precisionLisible, texteMarque, tropFloue, type Cote, type TypeMarque, distance, type PointTrace } from './trace/trace';
 import { choisirMarque, chrono, demander, demanderAvecJours, demanderNomEtJours, deux, dire, el, heure, installee, majInstruments, majPlaque, majVitesse, mo, pluriel, resumeTrace, version, voyant } from './ui';
 
 const NOM_CARTE = 'grenoble';
+/** Les limitations de vitesse de la même zone, publiées à côté de la carte. */
+const URL_LIMITES = 'carte/limites.json';
 const URL_CARTE: string = import.meta.env.VITE_CARTE_URL ?? 'carte/grenoble.pmtiles';
 const PHRASE = 'Dans deux cents mètres, tournez à droite, rue Ampère.';
 /** La voix se fait entendre à ces minutes-là, puis se tait : assez pour prouver qu'elle marche sans toucher l'écran. */
@@ -38,7 +42,9 @@ const PAS_ECRITURE_MS = 15000;
 
 const stockage = new StockageIndexedDB();
 const position = new PositionNavigateur();
-const voix = new VoixNavigateur();
+/** La voix du téléphone, et la même derrière l'interrupteur du son : c'est celle-ci qui sert en route. */
+const voixDuTelephone = new VoixNavigateur();
+const voix = new VoixCoupable(voixDuTelephone);
 const ecran = new EcranNavigateur();
 const journal = new JournalTraces(stockage);
 const suiviRue = new SuiviRue();
@@ -104,6 +110,27 @@ el.bPlus.addEventListener('click', () => carte?.changerVue(-1));
 el.bMoins.addEventListener('click', () => carte?.changerVue(1));
 el.bTout.addEventListener('click', () => carte?.toutVoir());
 el.bRecentrer.addEventListener('click', () => carte?.recentrer());
+// Le son : un appui le coupe, un autre le remet. Le choix est gardé d'une fois sur l'autre.
+function montrerSon(): void {
+  el.bSon.setAttribute('aria-pressed', String(!voix.coupee));
+  el.bSon.setAttribute('aria-label', voix.coupee ? 'Remettre le son' : 'Couper le son');
+}
+el.bSon.addEventListener('click', () => {
+  voix.couper(!voix.coupee);
+  montrerSon();
+  void stockage.ecrire('son-coupe', voix.coupee).catch(() => undefined);
+  dire(voix.coupee ? "Son coupé : l'appli ne parle plus." : 'Son remis.');
+  // En le remettant, on l'entend tout de suite : c'est la preuve que la voix marche.
+  if (!voix.coupee) void voixDuTelephone.dire('Le son est remis.').catch(() => undefined);
+});
+void stockage
+  .lire<boolean>('son-coupe')
+  .then((coupe) => {
+    voix.couper(coupe === true);
+    montrerSon();
+  })
+  .catch(() => undefined);
+
 el.bArrets.addEventListener('click', () => {
   const visibles = el.bArrets.getAttribute('aria-pressed') !== 'true';
   el.bArrets.setAttribute('aria-pressed', String(visibles));
@@ -280,9 +307,12 @@ async function preparerVoix(): Promise<void> {
   voyant('c-voix', 'attente', `${etatVoix.nom}, ${horsLigne}. Touche « Dire la phrase ».`);
 }
 
-async function annoncer(texte: string): Promise<boolean> {
+/** Dit une phrase. `expres` : on a demandé à l'entendre (« Dire la phrase »), même si le son est coupé. */
+async function annoncer(texte: string, expres = false): Promise<boolean> {
+  // Son coupé : on ne dit rien, et ce n'est ni une réussite ni une panne de la voix.
+  if (voix.coupee && !expres) return true;
   try {
-    await voix.dire(texte);
+    await voixDuTelephone.dire(texte);
     if (essai && essai.fin === null) essai.annonces += 1;
     return true;
   } catch {
@@ -298,7 +328,7 @@ function majVoix(ok: boolean): void {
 
 el.bVoix.addEventListener('click', async () => {
   el.bVoix.disabled = true;
-  majVoix(await annoncer(PHRASE));
+  majVoix(await annoncer(PHRASE, true));
   el.bVoix.disabled = false;
 });
 
@@ -314,7 +344,7 @@ const textesGps: Record<ErreurPosition, string> = {
 function contexte(): Contexte {
   const source = enregistreur ?? ficheTrace;
   return {
-    appareil: `${decrireAppareil(navigator.userAgent)} | ${version()} | GPS relancé ${position.relances} fois | sauts du GPS ignorés: ${enregistreur?.sauts ?? 0}, recalages: ${enregistreur?.recalages ?? 0} | ratés d'affichage: ${pannesCarte} | navigation privée: ${privee ? 'oui' : 'non'}`,
+    appareil: `${decrireAppareil(navigator.userAgent)} | ${version()} | GPS relancé ${position.relances} fois | sauts du GPS ignorés: ${enregistreur?.sauts ?? 0}, recalages: ${enregistreur?.recalages ?? 0} | ratés d'affichage: ${pannesCarte} | navigation privée: ${privee ? 'oui' : 'non'} | son coupé: ${voix.coupee ? 'oui' : 'non'}`,
     installee: installee(),
     carteOk: carte !== null,
     carteMo: fiche ? mo(fiche.taille) : null,
@@ -407,6 +437,7 @@ function surPosition(p: Position): void {
     cap: ou?.cap ?? p.cap ?? garde?.c ?? dernierPoint?.c ?? null,
   };
   majVitesse(complete.vitesse);
+  majLimite(complete);
   majCollecte();
   // Le point est déjà noté. Si la carte a un raté (elle peut perdre son dessin au retour de l'arrière-plan),
   // l'enregistrement continue quand même.
@@ -479,6 +510,7 @@ async function demarrer(reprise?: { essai: EtatEssai; fiche: FicheTrace }): Prom
   el.ficheArret.hidden = true;
   el.bCopier.disabled = true;
   majVitesse(null);
+  oublierLimite();
   el.vitesse.hidden = false;
   el.bMarquer.hidden = false;
   el.collecte.hidden = false;
@@ -518,6 +550,7 @@ async function arreter(): Promise<void> {
   document.body.classList.remove('en-route');
   el.rue.hidden = true;
   el.vitesse.hidden = true;
+  oublierLimite();
   el.bMarquer.hidden = true;
   el.collecte.hidden = true;
   el.gpsCourt.textContent = 'GPS';
@@ -598,6 +631,11 @@ el.bCopier.addEventListener('click', async () => {
 });
 
 // ───────── Liste des traces ─────────
+
+// Les limitations de vitesse : gardées sur le téléphone, reprises sur le site de temps en temps. Un plus, jamais un blocage.
+void chargerLimites(stockage, NOM_CARTE, URL_LIMITES, { enLigne: navigator.onLine })
+  .then(brancherLimites)
+  .catch(() => undefined);
 
 /** Vrai si le navigateur est en navigation privée : ce qu'on enregistre disparaîtra avec l'onglet. */
 let privee = false;
