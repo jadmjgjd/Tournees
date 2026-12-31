@@ -285,6 +285,8 @@ export interface Carte {
   montrerParcours(ligne: [number, number][] | null, fait?: number): void;
   /** Pose une étiquette à chaque endroit marqué à la main. */
   montrerMarques(marques: { lat: number; lon: number; texte: string }[]): void;
+  /** Dessine un bac à chacun de ces endroits. */
+  montrerBacs(bacs: { lat: number; lon: number }[]): void;
   /** Pose une flèche blanche sur le prochain virage. Passer null pour l'enlever. */
   montrerVirage(ligne: [number, number][] | null): void;
   arretsVisibles(visible: boolean): void;
@@ -361,6 +363,7 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
   let parcours: { ligne: [number, number][]; fait: number } | null = null;
   let virage: [number, number][] | null = null;
   let marques: { lat: number; lon: number; texte: string }[] = [];
+  let bacs: { lat: number; lon: number }[] = [];
   let chargee = false;
   let arretsAffiches = true;
   let rappelArret: ((a: { debut: number; fin: number }) => void) | null = null;
@@ -377,6 +380,12 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
         properties: { debut: a.debut ?? 0, fin: a.fin ?? 0 },
         geometry: { type: 'Point' as const, coordinates: [a.lon, a.lat] },
       })),
+    });
+  };
+  const dessinerBacs = () => {
+    sourceDe('bacs')?.setData({
+      type: 'FeatureCollection',
+      features: bacs.map((b) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'Point' as const, coordinates: [b.lon, b.lat] } })),
     });
   };
   const dessinerMarques = () => {
@@ -410,7 +419,7 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
     carte.addImage('bac', pictoBac(), { pixelRatio: 2 });
     carte.addImage('pointe', pictoPointe(), { pixelRatio: 2 });
     carte.addImage('fanion', pictoFanion(), { pixelRatio: 2 });
-    for (const nom of ['trace', 'queue', 'arrets', 'marques', 'virage', 'virage-pointe']) carte.addSource(nom, { type: 'geojson', data: rien });
+    for (const nom of ['trace', 'queue', 'arrets', 'bacs', 'marques', 'virage', 'virage-pointe']) carte.addSource(nom, { type: 'geojson', data: rien });
     carte.addSource('parcours', { type: 'geojson', data: rien, lineMetrics: true });
 
     // Trait épais et rond, bordé de sombre : il se détache des rues claires comme des rues sombres.
@@ -452,7 +461,8 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
         'icon-ignore-placement': true,
       },
     });
-    // Les arrêts : de loin un point clair, de près un petit bac.
+    // Les arrêts repérés tout seuls : un simple rond clair. Un arrêt peut être un bac, un feu rouge ou un bouchon :
+    // l'appli ne le sait pas, elle ne prétend donc rien.
     const visibilite = arretsAffiches ? ('visible' as const) : ('none' as const);
     carte.addLayer({
       id: 'arrets-points',
@@ -460,18 +470,38 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
       source: 'arrets',
       maxzoom: 15,
       layout: { visibility: visibilite },
-      paint: { 'circle-radius': 3.5, 'circle-color': '#58dd9a', 'circle-stroke-color': BORD, 'circle-stroke-width': 1.5 },
+      paint: { 'circle-radius': 3, 'circle-color': '#c9d4e8', 'circle-stroke-color': BORD, 'circle-stroke-width': 1.5 },
     });
     carte.addLayer({
       id: 'arrets',
-      type: 'symbol',
+      type: 'circle',
       source: 'arrets',
       minzoom: 15,
+      layout: { visibility: visibilite },
+      paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 15, 4, 18, 7],
+        'circle-color': '#eef3fb',
+        'circle-stroke-color': '#5d6f94',
+        'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 15, 2, 18, 3.5],
+      },
+    });
+    // Les bacs : seulement là où le conducteur a appuyé, dessinés du côté de la route où ils se trouvent.
+    carte.addLayer({
+      id: 'bacs-points',
+      type: 'circle',
+      source: 'bacs',
+      maxzoom: 15,
+      paint: { 'circle-radius': 3.5, 'circle-color': '#58dd9a', 'circle-stroke-color': BORD, 'circle-stroke-width': 1.5 },
+    });
+    carte.addLayer({
+      id: 'bacs',
+      type: 'symbol',
+      source: 'bacs',
+      minzoom: 15,
       layout: {
-        visibility: visibilite,
         'icon-image': 'bac',
         'icon-size': ['interpolate', ['linear'], ['zoom'], 15, 0.55, 18, 1],
-        'icon-anchor': 'bottom',
+        'icon-anchor': 'center',
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
       },
@@ -514,6 +544,7 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
     dessinerParcours();
     dessinerTrace();
     dessinerMarques();
+    dessinerBacs();
     dessinerVirage();
   });
 
@@ -708,6 +739,10 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
     montrerMarques(liste) {
       marques = liste;
       if (chargee) dessinerMarques();
+    },
+    montrerBacs(liste) {
+      bacs = liste;
+      if (chargee) dessinerBacs();
     },
     montrerVirage(ligne) {
       virage = ligne;

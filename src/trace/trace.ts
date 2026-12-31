@@ -32,6 +32,8 @@ export interface DemiTour {
 
 /** Les sortes d'endroits qu'on peut marquer d'un toucher pendant un enregistrement. */
 export const TYPES_MARQUE = {
+  'collecte-gauche': 'Bac à gauche',
+  'collecte-droite': 'Bac à droite',
   collecte: 'Point de collecte',
   'marche-arriere': 'Marche arrière',
   'demi-tour': 'Demi-tour ici',
@@ -41,14 +43,41 @@ export const TYPES_MARQUE = {
 } as const;
 export type TypeMarque = keyof typeof TYPES_MARQUE | 'autre';
 
+/** De quel côté du camion sont les bacs. */
+export type Cote = 'gauche' | 'droite';
+
+/** Le côté d'une marque de collecte ; null pour une collecte sans côté ou pour une autre sorte de marque. */
+export function coteMarque(m: { type: TypeMarque }): Cote | null {
+  return m.type === 'collecte-gauche' ? 'gauche' : m.type === 'collecte-droite' ? 'droite' : null;
+}
+
+/** Vrai pour un point de collecte, avec ou sans côté. */
+export const estCollecte = (m: { type: TypeMarque }) => m.type === 'collecte' || coteMarque(m) !== null;
+
 /** Un endroit marqué à la main : ce que le GPS seul ne peut pas savoir. */
 export interface Marque {
   t: number;
   lat: number;
   lon: number;
   type: TypeMarque;
+  /** Le cap du camion à cet instant (degrés) : il dit où sont la gauche et la droite. */
+  cap?: number;
   /** Un mot libre, pour les marques venues d'une autre appli. */
   note?: string;
+}
+
+/** À quelle distance de la route (m) un bac est dessiné, du côté où il a été marqué. */
+const RETRAIT_BAC = 7;
+
+/** Où dessiner le bac d'une marque de collecte : sur le côté de la route, à gauche ou à droite du sens de marche. */
+export function placeDuBac(m: Marque): { lat: number; lon: number } {
+  const cote = coteMarque(m);
+  if (cote === null || m.cap === undefined) return { lat: m.lat, lon: m.lon };
+  const vers = rad(m.cap + (cote === 'droite' ? 90 : -90));
+  return {
+    lat: m.lat + (RETRAIT_BAC * Math.cos(vers)) / 111195,
+    lon: m.lon + (RETRAIT_BAC * Math.sin(vers)) / (111195 * Math.cos(rad(m.lat))),
+  };
 }
 
 export function texteMarque(m: { type: TypeMarque; note?: string }): string {
@@ -82,7 +111,35 @@ export const REGLAGES = {
   fenetreDemiTour: 80,
   /** …et sur plus de 10 m (pour ne pas se fier à un cap qui saute). */
   reculDemiTour: 10,
+  /** À l'arrêt, un GPS qui dit « vitesse nulle » peut dériver jusque-là (m) sans que le camion soit reparti. */
+  deriveArret: 30,
+  /** Sous cette vitesse donnée par le GPS (m/s), le camion ne bouge vraiment pas. */
+  vitesseNulle: 0.5,
+  /** Ce qu'un camion peut gagner en vitesse en une seconde (m/s) : au-delà, c'est le GPS qui saute. */
+  accelMax: 3,
+  /** Après ce silence du GPS (ms), on ne peut plus juger si une position est un saut : on la prend. */
+  silenceMax: 10000,
+  /** Nombre de positions de suite au même nouvel endroit pour admettre que le camion y est vraiment. */
+  confirmations: 3,
+  /** Un deuxième appui sur le même bouton de collecte l'annule, si le camion n'a pas bougé de plus que ça (m)… */
+  rayonCollecte: 15,
+  /** …et si le premier appui date de moins que ça (ms). */
+  dureeCollecte: 180000,
 } as const;
+
+/**
+ * Vrai si un camion a pu parcourir `metres` en `ms` millisecondes, sachant qu'il roulait à `vitesse` m/s
+ * et que les deux positions sont connues à `flou` mètres près (la somme de leurs précisions).
+ * Après un long silence du GPS, on ne peut plus juger : la réponse est oui.
+ */
+export function trajetPossible(metres: number, ms: number, vitesse: number, flou: number): boolean {
+  if (ms > REGLAGES.silenceMax) return true;
+  const dt = ms / 1000;
+  return metres <= (vitesse * 1.5 + REGLAGES.accelMax * dt) * dt + flou + 5;
+}
+
+/** Vrai si le GPS lui-même annonce une vitesse nulle (et pas seulement une vitesse inconnue). */
+const immobile = (pos: Position) => pos.vitesse !== null && pos.vitesse >= 0 && pos.vitesse < REGLAGES.vitesseNulle;
 
 const RAYON_TERRE = 6371008.8;
 const rad = (d: number) => (d * Math.PI) / 180;
@@ -130,10 +187,23 @@ export class Enregistreur implements EtatEnregistreur {
   distance = 0;
   /** Positions ignorées parce que trop imprécises. */
   rejetees = 0;
+  /** Positions ignorées parce que le GPS avait sauté à un endroit impossible, puis en est revenu. */
+  sauts = 0;
+  /** Nombre de fois où le camion a été replacé d'un coup, après des positions concordantes ailleurs. */
+  recalages = 0;
   /** Dernière vitesse connue (m/s) : celle du GPS, sinon celle déduite du déplacement. */
   vitesse: number | null = null;
+  /**
+   * Où dessiner le camion : la dernière position jugée bonne. À l'arrêt il reste en place même si le GPS tremble,
+   * et son cap ne tourne pas sur lui-même.
+   */
+  affichage: { lat: number; lon: number; cap: number | null } | null = null;
 
   private brut: Position | null = null;
+  /** Positions mises de côté : trop loin pour être vraies, sauf si les suivantes les confirment. */
+  private doute: Position[] = [];
+  /** Le dernier cap pris en roulant franchement : c'est celui qu'on garde à l'arrêt. */
+  private capStable: number | null = null;
   /** Dernières positions reçues, pour estimer la vitesse quand le GPS ne la donne pas. */
   private recents: Position[] = [];
   private candidat: { t: number; lat: number; lon: number } | null = null;
@@ -159,15 +229,49 @@ export class Enregistreur implements EtatEnregistreur {
     return this.arret !== null;
   }
 
-  /** Ajoute une position. Renvoie le point s'il a été gardé dans la trace, sinon null. */
+  /**
+   * Ajoute une position. Renvoie le dernier point gardé dans la trace à cette occasion, sinon null.
+   *
+   * Un GPS saute parfois à un endroit impossible, puis revient. Une position trop loin de la précédente pour un
+   * camion est donc mise de côté. Si la suivante revient sur la route, le saut est oublié. Si trois de suite
+   * restent là-bas, c'est que le camion y est vraiment : elles sont alors prises toutes les trois.
+   */
   ajouter(pos: Position): PointTrace | null {
     if (!(pos.precision <= REGLAGES.precisionMax)) {
       this.rejetees += 1;
       return null;
     }
+    const precedent = this.brut;
+    if (precedent && pos.horodatage <= precedent.horodatage) return null;
+    // Une position qui prolonge celles mises de côté les confirme ; sinon, si elle est de nouveau sur la route,
+    // c'est que le GPS en était seulement sorti un instant.
+    const enAttente = this.doute[this.doute.length - 1];
+    const confirme = enAttente !== undefined && this.plausible(enAttente, pos);
+    if (!precedent || (!confirme && this.plausible(precedent, pos))) {
+      this.sauts += this.doute.length;
+      this.doute = [];
+      return this.prendre(pos);
+    }
+    this.doute.push(pos);
+    if (this.doute.length < REGLAGES.confirmations) return null;
+    const confirmees = this.doute;
+    this.doute = [];
+    this.recalages += 1;
+    let dernier: PointTrace | null = null;
+    for (const p of confirmees) dernier = this.prendre(p) ?? dernier;
+    return dernier;
+  }
+
+  /** Vrai si un camion a pu aller de l'une à l'autre de ces deux positions dans le temps qui les sépare. */
+  private plausible(de: Position, vers: Position): boolean {
+    const vitesse = Math.max(this.vitesse ?? 0, vers.vitesse !== null && vers.vitesse > 0 ? vers.vitesse : 0);
+    return trajetPossible(distance(de, vers), vers.horodatage - de.horodatage, vitesse, de.precision + vers.precision);
+  }
+
+  /** Fait entrer dans la trace une position jugée bonne. */
+  private prendre(pos: Position): PointTrace | null {
     const t = pos.horodatage;
     const precedent = this.brut;
-    if (precedent && t <= precedent.horodatage) return null;
 
     // Vitesse et cap : ceux du GPS quand il les donne, sinon déduits du déplacement.
     let vitesse = pos.vitesse !== null && pos.vitesse >= 0 ? pos.vitesse : null;
@@ -189,11 +293,20 @@ export class Enregistreur implements EtatEnregistreur {
     if (this.recents.length > 8) this.recents.shift();
 
     this.suivreArret(t, pos, vitesse);
+    if (cap !== null && vitesse !== null && vitesse >= REGLAGES.vitesseDepart) this.capStable = cap;
+
+    // À l'arrêt, le GPS tremble mais le camion ne bouge pas : il reste dessiné au même endroit,
+    // et la trace ne garde qu'un point toutes les 5 s, posé là, sans distance en plus.
+    // Dès que le GPS dit « vitesse nulle », avant même que l'arrêt soit confirmé, le dessin ne bouge plus.
+    const fige = this.arret !== null || (this.candidat !== null && immobile(pos));
+    const pose = this.arret ? { lat: this.arret.lat / this.arret.n, lon: this.arret.lon / this.arret.n } : fige && this.candidat ? this.candidat : pos;
+    this.affichage = { lat: pose.lat, lon: pose.lon, cap: this.capStable ?? cap };
 
     const dernier = this.points[this.points.length - 1];
     let garde = false;
     let pas = 0;
     if (!dernier) garde = true;
+    else if (fige) garde = t - dernier.t >= REGLAGES.pasTempsArret;
     else {
       pas = distance(dernier, pos);
       garde = pas >= REGLAGES.pasDistance || t - dernier.t >= REGLAGES.pasTempsArret;
@@ -206,8 +319,8 @@ export class Enregistreur implements EtatEnregistreur {
     }
     const point: PointTrace = {
       t,
-      lat: Math.round(pos.lat * 1e6) / 1e6,
-      lon: Math.round(pos.lon * 1e6) / 1e6,
+      lat: Math.round(pose.lat * 1e6) / 1e6,
+      lon: Math.round(pose.lon * 1e6) / 1e6,
       p: Math.round(pos.precision),
       v: vitesse === null ? null : Math.round(vitesse * 10) / 10,
       c: cap === null ? null : Math.round(cap),
@@ -218,11 +331,42 @@ export class Enregistreur implements EtatEnregistreur {
 
   /** Marque l'endroit où se trouve le camion. Rend null si aucune position n'est encore connue. */
   marquer(t: number, type: TypeMarque): Marque | null {
-    const ici = this.brut;
+    const ici = this.affichage;
     if (!ici) return null;
     const marque: Marque = { t, lat: Math.round(ici.lat * 1e6) / 1e6, lon: Math.round(ici.lon * 1e6) / 1e6, type };
+    if (ici.cap !== null) marque.cap = Math.round(ici.cap);
     this.marques.push(marque);
     return marque;
+  }
+
+  /** La marque de collecte de ce côté posée ici même il y a peu, s'il y en a une. */
+  private collecteIci(t: number, cote: Cote): Marque | undefined {
+    const ici = this.affichage;
+    if (!ici) return undefined;
+    return this.marques.find(
+      (m) => coteMarque(m) === cote && t - m.t <= REGLAGES.dureeCollecte && distance(m, ici) <= REGLAGES.rayonCollecte,
+    );
+  }
+
+  /** Les côtés déjà marqués pour l'endroit où se trouve le camion : c'est ce qui allume les deux boutons. */
+  cotesIci(t: number): Record<Cote, boolean> {
+    return { gauche: this.collecteIci(t, 'gauche') !== undefined, droite: this.collecteIci(t, 'droite') !== undefined };
+  }
+
+  /**
+   * Un appui sur « Bac à gauche » ou « Bac à droite » : note la collecte de ce côté, ici.
+   * Un deuxième appui au même endroit l'enlève (on s'est trompé de bouton).
+   * Rend vrai si la collecte est notée, faux si elle vient d'être enlevée, null sans position.
+   */
+  basculerCollecte(t: number, cote: Cote): boolean | null {
+    if (!this.affichage) return null;
+    const deja = this.collecteIci(t, cote);
+    if (deja) {
+      this.marques.splice(this.marques.indexOf(deja), 1);
+      return false;
+    }
+    this.marquer(t, cote === 'gauche' ? 'collecte-gauche' : 'collecte-droite');
+    return true;
   }
 
   /** Note la rue où se trouve le camion. Seuls les changements sont gardés. */
@@ -242,8 +386,13 @@ export class Enregistreur implements EtatEnregistreur {
 
   private suivreArret(t: number, pos: Position, vitesse: number | null): void {
     const lent = vitesse !== null && vitesse < REGLAGES.vitesseArret;
+    // Si le GPS lui-même dit que le camion ne bouge pas, une position qui s'éloigne est une dérive, pas un départ.
+    const loin = (ancre: { lat: number; lon: number }) => {
+      const ecart = distance(ancre, pos);
+      return (ecart > REGLAGES.rayonArret && !immobile(pos)) || ecart > REGLAGES.deriveArret;
+    };
     if (this.arret) {
-      const parti = (vitesse !== null && vitesse >= REGLAGES.vitesseDepart) || distance(this.arret.ancre, pos) > REGLAGES.rayonArret;
+      const parti = (vitesse !== null && vitesse >= REGLAGES.vitesseDepart) || loin(this.arret.ancre);
       if (parti) {
         this.fermerArret();
       } else {
@@ -258,7 +407,7 @@ export class Enregistreur implements EtatEnregistreur {
       this.candidat = null;
       return;
     }
-    if (!this.candidat || distance(this.candidat, pos) > REGLAGES.rayonArret) {
+    if (!this.candidat || loin(this.candidat)) {
       this.candidat = { t, lat: pos.lat, lon: pos.lon };
       return;
     }

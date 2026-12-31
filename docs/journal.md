@@ -114,7 +114,8 @@ Vérifié dans l'espace de travail (Chrome sans écran, carte d'essai fabriquée
 - un endroit marqué pendant l'enregistrement (« Marche arrière »), retrouvé dans la liste, puis rappelé sous la consigne pendant le guidage ;
 - une tournée renommée, son nom gardé dans le fichier envoyé ;
 - le recentrage de la carte : 26 contrôles avec de vrais gestes de doigt (`outils/essai-recentrage.mjs`) ;
-- 94 tests automatiques.
+- les deux boutons de collecte, le bac annoncé du bon côté en guidage ;
+- 128 tests automatiques.
 
 Pas encore vérifié, parce que seul un vrai iPhone peut le dire :
 
@@ -190,5 +191,22 @@ Consignes données au conducteur : Open GPX Tracker en secours, verrouillage aut
 
 Règle pour la suite : pas d'envoi sur `main` pendant qu'il roule, sauf correction sûre et vérifiée. Une nouvelle version arrive sur son téléphone au prochain lancement et recharge la page une fois.
 
+
+
+### Retours de la première demi-heure sur la route (31/12, 5 h 38)
+
+Le conducteur enregistre sa tournée et écrit depuis le camion. Il demande que rien ne coupe ce qu'il est en train de faire : tout ce qui suit est préparé sur la branche `bacs-et-gps` et **n'est pas en ligne**. Il sera envoyé sur `main` quand il aura fini.
+
+1. **« Appuyer deux fois à chaque fois, c'est chiant. »** Deux gros boutons sous la carte, un appui chacun : « Bac à gauche » et « Bac à droite ». On touche l'un, l'autre ou les deux. Le bouton s'allume pour l'endroit où l'on est ; un nouvel appui l'éteint (on s'est trompé de côté). « Marquer ici » reste pour le reste (marche arrière, passage difficile, vidage, gaz), sans la collecte.
+2. **« Au feu rouge, ça me met comme une poubelle. »** Un arrêt repéré tout seul est maintenant un simple rond clair : l'appli ne sait pas si c'est un bac, un feu ou un bouchon. Les poubelles vertes ne sont dessinées que là où il a appuyé, du côté de la route où sont les bacs (le cap du camion est noté avec la marque). Reconnaître les feux rouges tout seul : pas fait ; ce sera possible avec les données de routes (les feux sont dans OpenStreetMap).
+3. **« Le GPS peut bugger, il faut qu'il se corrige tout seul. »**
+   - Une position trop loin de la précédente pour un camion est mise de côté. Si la suivante revient sur la route, le saut est oublié. Si trois de suite restent là-bas, le camion y est vraiment : elles sont prises toutes les trois.
+   - À l'arrêt, le camion dessiné ne bouge plus et ne tourne plus sur lui-même, même si le GPS tremble ; la distance ne grossit plus ; un GPS qui dérive avec une vitesse nulle ne coupe plus l'arrêt en deux.
+   - Les traces déjà enregistrées (dont celle de ce matin) sont nettoyées de la même façon avant de servir au guidage.
+   - Réglé sur des pannes inventées. À régler sur la vraie trace du 31/12 dès qu'elle arrive.
+
+En guidage : « Bac à droite dans 40 m », « Bacs des deux côtés, ici », à l'écran, sans voix ; le compteur montre les bacs restants quand la tournée en a.
+
+Au passage : le scénario d'essai choisissait la tournée à rejouer par sa place dans la liste, qui dépend de l'heure ; il la choisit maintenant par son nom.
 
 ### Étapes 2 à 7 : pas commencées

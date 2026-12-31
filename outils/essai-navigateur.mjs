@@ -62,7 +62,20 @@ await page.evaluate(() => [...document.querySelectorAll('#choix-marques button')
 await pause(300);
 resultat.apresMarque = await n.message();
 resultat.signalGps = await texte('#gps-court');
-await attendre(4);
+await attendre(2);
+// Toujours à l'arrêt : un appui pour le bac à droite, un pour le bac à gauche, puis on se ravise pour la gauche.
+const allumes = () => page.$$eval('#collecte button', (b) => b.map((x) => `${x.textContent.trim()}: ${x.getAttribute('aria-pressed')}`).join(' | '));
+await page.tap('#b-droite');
+await pause(300);
+resultat.apresBacDroite = `${await n.message()} || ${await allumes()}`;
+await page.tap('#b-gauche');
+await pause(300);
+await capture('3c-bacs.png');
+resultat.apresBacGauche = await allumes();
+await page.tap('#b-gauche');
+await pause(300);
+resultat.apresAnnulation = `${await n.message()} || ${await allumes()}`;
+await attendre(2);
 resultat.pendantArret = await texte('#instruments');
 await page.click('#b-tout');
 await pause(900);
@@ -118,10 +131,15 @@ await capture('4-apres-enregistrement.png');
 await (await page.$('#f-trace')).uploadFile(tournee);
 await page.waitForFunction(() => document.querySelectorAll('#liste-traces li').length === 2, { timeout: 10000 });
 resultat.apresAjout = await n.message();
-await page.evaluate(() => document.querySelector('#liste-traces li .grille button').click());
+// La tournée reçue est choisie par son nom, pas par sa place dans la liste : la place dépend de l'heure qu'il est.
+await page.evaluate(() => {
+  const li = [...document.querySelectorAll('#liste-traces li')].find((l) => l.querySelector('strong').textContent === "Tournée d'essai");
+  [...li.querySelectorAll('.grille button')].find((b) => b.textContent === 'Essayer').click();
+});
 await page.waitForFunction(() => document.body.classList.contains('guidage'), { timeout: 10000 });
 resultat.consignes = [];
 resultat.rappelsDeMarques = [];
+resultat.bacsAnnonces = [];
 const vues = new Set();
 const fin = Date.now() + 200000;
 let capturesGuidage = 0;
@@ -136,6 +154,11 @@ while (Date.now() < fin) {
       capturesGuidage += 1;
       await capture(`5-guidage-${capturesGuidage}.png`);
     }
+  }
+  const bac = (await texte('#consigne-bac'))?.replace(/ dans .*|, ici/, '');
+  if (bac && !resultat.bacsAnnonces.includes(bac)) {
+    resultat.bacsAnnonces.push(bac);
+    await capture(`5-bac-${resultat.bacsAnnonces.length}.png`);
   }
   const rappel = await texte('#consigne-marque');
   const sansDistance = rappel?.replace(/ dans .*/, '');

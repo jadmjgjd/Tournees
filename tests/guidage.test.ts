@@ -317,3 +317,55 @@ describe('endroits marqués à la main', () => {
     expect(hors.etats[hors.etats.length - 1].marque).toBeNull();
   });
 });
+
+describe('bacs à gauche et à droite sur le parcours', () => {
+  /** Est 300 m : un bac à droite vers 60 m, des bacs des deux côtés vers 150 m, un bac à gauche vers 240 m. */
+  function tourneeDeCollecte() {
+    const t = new Tournee().rouler(60, 90).attendre(6);
+    t.e.basculerCollecte(t.t, 'droite');
+    t.rouler(90, 90).attendre(6);
+    t.e.basculerCollecte(t.t, 'gauche');
+    t.e.basculerCollecte(t.t + 500, 'droite');
+    t.rouler(90, 90).attendre(6);
+    t.e.basculerCollecte(t.t, 'gauche');
+    t.rouler(60, 90);
+    t.e.terminer(t.t);
+    return { p: construireParcours(t.e.points, t.e.arrets, t.e.rues, t.e.marques), marques: t.e.marques };
+  }
+
+  it('deux marques au même arrêt, une de chaque côté, font un seul point de collecte', () => {
+    const { p } = tourneeDeCollecte();
+    expect(p.bacs.map((b) => b.cote)).toEqual(['droite', 'deux', 'gauche']);
+    expect(p.bacs.map((b) => b.places.length)).toEqual([1, 2, 1]);
+    expect(p.bacs[0].d).toBeGreaterThan(50);
+    expect(p.bacs[0].d).toBeLessThan(70);
+    // Les bacs ne sont pas des marques à annoncer.
+    expect(p.marques).toHaveLength(0);
+  });
+
+  it('un bac est dessiné sur le côté de la route : au sud quand on roule vers l\'est et qu\'il est à droite', () => {
+    const { p, marques } = tourneeDeCollecte();
+    const droite = p.bacs[0].places[0];
+    expect((marques[0].lat - droite.lat) * M).toBeGreaterThan(5);
+    expect((marques[0].lat - droite.lat) * M).toBeLessThan(9);
+    const gauche = p.bacs[2].places[0];
+    expect((gauche.lat - marques[3].lat) * M).toBeGreaterThan(5);
+    // Le long de la route, il ne bouge pas.
+    expect(Math.abs(droite.lon - marques[0].lon) * kx(droite.lat)).toBeLessThan(0.5);
+  });
+
+  it('le prochain bac est annoncé à l\'écran avec son côté, puis le compte des bacs restants descend', () => {
+    const { p } = tourneeDeCollecte();
+    const g = new Guidage(p);
+    const { etats } = suivre(g, p, 0, p.longueur, T0);
+    expect(etats[0].bacsRestants).toBe(3);
+    expect(etats[0].bac?.cote).toBe('droite');
+    expect(etats[0].bac!.distance).toBeGreaterThan(40);
+    const entreDeux = etats.find((e) => e.d > p.bacs[0].d + 20)!;
+    expect(entreDeux.bac?.cote).toBe('deux');
+    expect(entreDeux.bacsRestants).toBe(2);
+    const fin = etats[etats.length - 1];
+    expect(fin.bac).toBeNull();
+    expect(fin.bacsRestants).toBe(0);
+  });
+});

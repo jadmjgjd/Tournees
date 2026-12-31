@@ -154,6 +154,13 @@ function surPosition(p: Position): void {
   }
   afficherConsigne(a, e);
   annoncer(a, e);
+  // Le prochain point de collecte : à l'écran seulement, du côté où sont les bacs. Pas de voix, il y en a des centaines.
+  el.consigneBac.hidden = e.bac === null;
+  if (e.bac) {
+    const ou = e.bac.cote === 'deux' ? 'Bacs des deux côtés' : e.bac.cote === null ? 'Bac' : `Bac à ${e.bac.cote}`;
+    el.consigneBac.textContent = e.bac.distance > 12 ? `${ou} dans ${distanceAnnoncee(e.bac.distance)}` : `${ou}, ici`;
+    el.consigneBac.dataset.cote = e.bac.cote ?? '';
+  }
   // Un endroit marqué à la main approche : on le rappelle sous la consigne, et une fois à la voix.
   el.consigneMarque.hidden = e.marque === null;
   if (e.marque) {
@@ -164,9 +171,10 @@ function surPosition(p: Position): void {
       void a.dep.voix.dire(`Attention : ${e.marque.texte}.`).catch(() => undefined);
     }
   }
+  // Quand la tournée a des bacs marqués, ce sont eux qu'on compte : un arrêt peut n'être qu'un feu rouge.
   majInstruments([
     ['Reste', distanceLisible(e.reste)],
-    ['Arrêts', String(e.arretsRestants)],
+    a.parcours.bacs.length > 0 ? ['Bacs', String(e.bacsRestants)] : ['Arrêts', String(e.arretsRestants)],
     ['Fin vers', heure(Date.now() + e.resteS * 1000)],
   ]);
   if (e.termine && !etaitTermine) {
@@ -220,7 +228,7 @@ export async function lancerGuidage(fiche: FicheTrace, essai: boolean, dep: Depe
   el.consigneSuite.hidden = true;
   majInstruments([
     ['Reste', distanceLisible(parcours.longueur)],
-    ['Arrêts', String(parcours.arrets.length)],
+    parcours.bacs.length > 0 ? ['Bacs', String(parcours.bacs.length)] : ['Arrêts', String(parcours.arrets.length)],
     ['Fin vers', heure(Date.now() + parcours.dureeS * 1000)],
   ]);
 
@@ -229,6 +237,7 @@ export async function lancerGuidage(fiche: FicheTrace, essai: boolean, dep: Depe
     carte.montrerParcours(actif.ligne, 0);
     carte.montrerTrace([], parcours.arrets);
     carte.montrerMarques(parcours.marques);
+    carte.montrerBacs(parcours.bacs.flatMap((b) => b.places));
     carte.recentrer();
   }
   if (!essai) void dep.ecran.garderAllume();
@@ -258,6 +267,7 @@ export async function quitterGuidage(): Promise<void> {
   document.body.classList.remove('en-route', 'guidage');
   el.consigne.hidden = true;
   el.consigneMarque.hidden = true;
+  el.consigneBac.hidden = true;
   el.rue.hidden = true;
   el.vitesse.hidden = true;
   el.bRecentrer.hidden = true;

@@ -41,7 +41,8 @@
           <span id="consigne-suite-fleche"></span>
           <span id="consigne-suite-rue"></span>
         </div>
-        <!-- Un endroit marqué à la main qui approche. -->
+        <!-- Le prochain point de collecte, et un endroit marqué à la main qui approche. -->
+        <p id="consigne-bac" hidden></p>
         <p id="consigne-marque" hidden></p>
       </div>
       <!-- Les messages pendant la route : une bulle qui s'efface seule. -->
@@ -57,7 +58,7 @@
         </button>
         <button id="b-tout" type="button" class="rond" aria-label="Voir tout le trajet">Tout</button>
         <button id="b-arrets" type="button" class="rond" aria-label="Afficher ou cacher les arrêts" aria-pressed="true">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M7 9l1.2 11h7.6L17 9M10 12.5v4M14 12.5v4" /></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5" /><circle cx="12" cy="12" r="1.6" fill="currentColor" /></svg>
         </button>
       </div>
 
@@ -108,6 +109,18 @@
           <dd></dd>
         </div>
       </dl>
+
+      <!-- Pendant l'enregistrement : un appui pour dire de quel côté sont les bacs. À gauche du pouce, à droite du pouce. -->
+      <div id="collecte" hidden>
+        <button id="b-gauche" type="button" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h15v3h-15zM6.5 9l1.3 11h8.4L17.5 9" /></svg>
+          <span>Bac à gauche</span>
+        </button>
+        <button id="b-droite" type="button" aria-pressed="false">
+          <span>Bac à droite</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h15v3h-15zM6.5 9l1.3 11h8.4L17.5 9" /></svg>
+        </button>
+      </div>
 
       <div class="boutons">
         <button id="b-carte" type="button" class="principal" hidden>Télécharger la carte</button>

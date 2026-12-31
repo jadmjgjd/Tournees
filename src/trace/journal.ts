@@ -182,7 +182,15 @@ export class JournalTraces {
       if (t === null || lat === null || lon === null) continue;
       // Object.hasOwn, et non « in » : un fichier ne doit pas pouvoir faire passer « constructor » pour un type connu.
       const type: TypeMarque = typeof m.type === 'string' && Object.hasOwn(TYPES_MARQUE, m.type) ? (m.type as TypeMarque) : 'autre';
-      marques.push({ t, lat, lon, type, ...(typeof m.note === 'string' && m.note.trim() ? { note: m.note.trim().slice(0, 60) } : {}) });
+      const cap = nombre(m.cap, 0, 360);
+      marques.push({
+        t,
+        lat,
+        lon,
+        type,
+        ...(cap !== null ? { cap: Math.round(cap) } : {}),
+        ...(typeof m.note === 'string' && m.note.trim() ? { note: m.note.trim().slice(0, 60) } : {}),
+      });
     }
     let metres = 0;
     for (let i = 1; i < points.length; i++) metres += distance(points[i - 1], points[i]);
@@ -270,7 +278,14 @@ export class JournalTraces {
       arrets: fiche.arrets.map((a) => ({ debutS: s(a.debut), finS: s(a.fin), lat: a.lat, lon: a.lon })),
       demiTours: fiche.demiTours.map((d) => ({ s: s(d.t), lat: d.lat, lon: d.lon })),
       rues: (fiche.rues ?? []).map((r) => ({ s: s(r.t), nom: r.nom })),
-      marques: (fiche.marques ?? []).map((m) => ({ s: s(m.t), lat: m.lat, lon: m.lon, type: m.type, ...(m.note ? { note: m.note } : {}) })),
+      marques: (fiche.marques ?? []).map((m) => ({
+        s: s(m.t),
+        lat: m.lat,
+        lon: m.lon,
+        type: m.type,
+        ...(m.cap !== undefined ? { cap: m.cap } : {}),
+        ...(m.note ? { note: m.note } : {}),
+      })),
     };
     return { nom: nomFichier(fiche.debut), texte: JSON.stringify(contenu) };
   }

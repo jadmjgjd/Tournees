@@ -1,7 +1,7 @@
 // Le guidage : où en est le camion sur le parcours, quelle est la prochaine consigne,
 // est-il sorti du parcours. Code pur, sans navigateur : testé automatiquement.
 
-import { capVers, ecartCap } from '../trace/trace';
+import { capVers, ecartCap, type Cote } from '../trace/trace';
 import { positionA, type Manoeuvre, type Parcours, type PointParcours } from './parcours';
 
 export const REGLAGES_GUIDAGE = {
@@ -20,6 +20,8 @@ export const REGLAGES_GUIDAGE = {
   enchainement: 200,
   /** Un endroit marqué à la main est rappelé à partir de 120 m avant, et jusqu'à 15 m après. */
   rappelMarque: 120,
+  /** Le prochain point de collecte est annoncé à l'écran à partir de cette distance (m). */
+  rappelBac: 80,
   /** À moins de 20 m de la fin, la tournée est terminée. */
   arrivee: 20,
 } as const;
@@ -49,6 +51,10 @@ export interface EtatGuidage {
   arretsRestants: number;
   /** L'endroit marqué à la main qui approche, s'il y en a un. */
   marque: { texte: string; distance: number; d: number } | null;
+  /** Le prochain point de collecte, s'il est proche : de quel côté sont les bacs, et à quelle distance. */
+  bac: { cote: Cote | 'deux' | null; distance: number } | null;
+  /** Points de collecte qu'il reste à faire. */
+  bacsRestants: number;
   /** Mètres de parcours sautés depuis le début (rejoint plus loin sans être passé partout). */
   saute: number;
   termine: boolean;
@@ -170,6 +176,12 @@ export class Guidage {
         const m = P.marques.find((x) => x.d > this.d - 15 && x.d - this.d <= R.rappelMarque);
         return m ? { texte: m.texte, distance: Math.max(0, m.d - this.d), d: m.d } : null;
       })(),
+      bac: (() => {
+        if (!sur || this.termine) return null;
+        const b = P.bacs.find((x) => x.d > this.d - 8 && x.d - this.d <= R.rappelBac);
+        return b ? { cote: b.cote, distance: Math.max(0, b.d - this.d) } : null;
+      })(),
+      bacsRestants: P.bacs.filter((b) => b.d > this.d + 5).length,
       saute: Math.round(this.saute),
       termine: this.termine,
     };

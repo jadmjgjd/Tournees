@@ -21,7 +21,7 @@ import { PositionNavigateur, type ErreurPosition, type Position } from './servic
 import { StockageIndexedDB } from './services/stockage';
 import { VoixNavigateur, type EtatVoix } from './services/voix';
 import { JournalTraces, type FicheTrace } from './trace/journal';
-import { Enregistreur, distanceLisible, dureeLisible, texteMarque } from './trace/trace';
+import { Enregistreur, distanceLisible, dureeLisible, estCollecte, placeDuBac, texteMarque, type Cote, type TypeMarque } from './trace/trace';
 import { choisirMarque, chrono, demander, demanderTexte, deux, dire, el, heure, installee, majInstruments, majPlaque, majVitesse, mo, pluriel, resumeTrace, version, voyant } from './ui';
 
 const NOM_CARTE = 'grenoble';
@@ -215,9 +215,36 @@ el.bCarte.addEventListener('click', async () => {
 function dessinerTrace(): void {
   if (guidageEnCours()) return;
   const source = enregistreur ?? ficheTrace;
+  const marques = source?.marques ?? [];
   carte?.montrerTrace(ligne, source?.arrets ?? []);
-  carte?.montrerMarques((source?.marques ?? []).map((m) => ({ lat: m.lat, lon: m.lon, texte: texteMarque(m) })));
+  // Les bacs sont dessinés du côté où ils ont été marqués ; les autres marques gardent leur fanion et leur étiquette.
+  carte?.montrerBacs(marques.filter(estCollecte).map(placeDuBac));
+  carte?.montrerMarques(marques.filter((m) => !estCollecte(m)).map((m) => ({ lat: m.lat, lon: m.lon, texte: texteMarque(m) })));
 }
+
+/** Allume les boutons « Bac à gauche » et « Bac à droite » selon ce qui est déjà noté pour l'endroit où l'on est. */
+function majCollecte(): void {
+  const cotes = enregistreur?.cotesIci(Date.now()) ?? { gauche: false, droite: false };
+  el.bGauche.setAttribute('aria-pressed', String(cotes.gauche));
+  el.bDroite.setAttribute('aria-pressed', String(cotes.droite));
+}
+
+/** Un appui, un bac : note la collecte de ce côté à l'endroit où se trouve le camion. Un deuxième appui l'enlève. */
+function collecter(cote: Cote): void {
+  if (refuseEnRoulant() || !enCours() || !enregistreur) return;
+  const note = enregistreur.basculerCollecte(Date.now(), cote);
+  if (note === null) {
+    dire('Pas encore de position : réessaie dans un instant.');
+    return;
+  }
+  dire(note ? `Bac à ${cote} noté.` : `Bac à ${cote} enlevé.`);
+  majCollecte();
+  majStats();
+  dessinerTrace();
+  void ecrire();
+}
+el.bGauche.addEventListener('click', () => collecter('gauche'));
+el.bDroite.addEventListener('click', () => collecter('droite'));
 
 // Marquer l'endroit où l'on est : ce que le GPS ne peut pas savoir (une marche arrière, un passage difficile…).
 el.bMarquer.addEventListener('click', async () => {
@@ -281,7 +308,7 @@ const textesGps: Record<ErreurPosition, string> = {
 function contexte(): Contexte {
   const source = enregistreur ?? ficheTrace;
   return {
-    appareil: `${decrireAppareil(navigator.userAgent)} | ${version()} | GPS relancé ${position.relances} fois | ratés d'affichage: ${pannesCarte}`,
+    appareil: `${decrireAppareil(navigator.userAgent)} | ${version()} | GPS relancé ${position.relances} fois | sauts du GPS ignorés: ${enregistreur?.sauts ?? 0}, recalages: ${enregistreur?.recalages ?? 0} | ratés d'affichage: ${pannesCarte}`,
     installee: installee(),
     carteOk: carte !== null,
     carteMo: fiche ? mo(fiche.taille) : null,
@@ -325,27 +352,31 @@ function majEcran(): void {
   else voyant('c-ecran', 'ok', essai.fin === null ? "L'écran reste allumé." : "L'écran est resté allumé tout du long.");
 }
 
-/** Le bandeau de chiffres d'un enregistrement : durée, distance, arrêts, demi-tours. */
-function chiffres(dureeMs: number, distance: number, arrets: number, demiTours: number): void {
+/** Le bandeau de chiffres d'un enregistrement : durée, distance, bacs notés, arrêts. */
+function chiffres(dureeMs: number, distance: number, bacs: number, arrets: number): void {
   majInstruments([
     ['Durée', chrono(dureeMs)],
     ['Distance', distanceLisible(distance)],
+    ['Bacs', String(bacs)],
     ['Arrêts', String(arrets)],
-    ['Demi-tours', String(demiTours)],
   ]);
 }
 
+const nombreDeBacs = (source: { marques?: { type: TypeMarque }[] } | null) => (source?.marques ?? []).filter(estCollecte).length;
+
 function majStats(): void {
   if (!enregistreur || !essai) return;
-  chiffres(Date.now() - essai.debut, enregistreur.distance, enregistreur.arrets.length + (enregistreur.aLArret ? 1 : 0), enregistreur.demiTours.length);
+  chiffres(Date.now() - essai.debut, enregistreur.distance, nombreDeBacs(enregistreur), enregistreur.arrets.length + (enregistreur.aLArret ? 1 : 0));
 }
 
 function surPosition(p: Position): void {
   if (!essai || essai.fin !== null || !enregistreur) return;
   noterPosition(essai, Date.now(), p.precision);
   const garde = enregistreur.ajouter(p);
-  if (garde) {
-    ligne.push([garde.lon, garde.lat]);
+  // Le trait suit la trace point pour point, même quand le tracker en prend plusieurs d'un coup après un doute.
+  const avant = ligne.length;
+  for (let i = avant; i < enregistreur.points.length; i++) ligne.push([enregistreur.points[i].lon, enregistreur.points[i].lat]);
+  if (ligne.length > avant) {
     // Le trait est redessiné à chaque point : il reste collé au camion.
     try {
       if (ligne.length < 4000 || ligne.length % 3 === 0) dessinerTrace();
@@ -353,11 +384,20 @@ function surPosition(p: Position): void {
       pannesCarte += 1;
     }
   }
+  // Le camion est dessiné là où le tracker le juge vraiment : pas sur un saut du GPS, et sans trembler à l'arrêt.
   // Quand le GPS ne donne ni vitesse ni cap, on prend ceux que le tracker a déduits du déplacement.
+  const ou = enregistreur.affichage;
   const dernierPoint = enregistreur.points[enregistreur.points.length - 1];
-  const complete: Position = { ...p, vitesse: p.vitesse ?? enregistreur.vitesse, cap: p.cap ?? garde?.c ?? dernierPoint?.c ?? null };
+  const complete: Position = {
+    ...p,
+    lat: ou?.lat ?? p.lat,
+    lon: ou?.lon ?? p.lon,
+    vitesse: p.vitesse ?? enregistreur.vitesse,
+    cap: ou?.cap ?? p.cap ?? garde?.c ?? dernierPoint?.c ?? null,
+  };
   derniere = complete;
   majVitesse(complete.vitesse);
+  majCollecte();
   // Le point est déjà noté. Si la carte a un raté (elle peut perdre son dessin au retour de l'arrière-plan),
   // l'enregistrement continue quand même.
   try {
@@ -433,6 +473,8 @@ async function demarrer(reprise?: { essai: EtatEssai; fiche: FicheTrace }): Prom
   majVitesse(null);
   el.vitesse.hidden = false;
   el.bMarquer.hidden = false;
+  el.collecte.hidden = false;
+  majCollecte();
   majStats();
   el.bEssai.textContent = "Arrêter l'enregistrement";
   el.bEssai.classList.replace('principal', 'arret');
@@ -470,6 +512,7 @@ async function arreter(): Promise<void> {
   el.rue.hidden = true;
   el.vitesse.hidden = true;
   el.bMarquer.hidden = true;
+  el.collecte.hidden = true;
   el.gpsCourt.textContent = 'GPS';
   el.bRecentrer.hidden = true;
   dessinerTrace();
@@ -483,7 +526,7 @@ function montrerResultat(texte: string): void {
   if (!essai) return;
   const b = bilan(essai, Date.now());
   const resume = enregistreur ?? ficheTrace;
-  chiffres((essai.fin ?? Date.now()) - essai.debut, resume?.distance ?? 0, resume?.arrets.length ?? 0, resume?.demiTours.length ?? 0);
+  chiffres((essai.fin ?? Date.now()) - essai.debut, resume?.distance ?? 0, nombreDeBacs(resume), resume?.arrets.length ?? 0);
   el.bEssai.textContent = 'Enregistrer une tournée';
   el.bEssai.classList.replace('arret', 'principal');
   el.bCopier.disabled = false;
@@ -627,11 +670,12 @@ async function afficherTraces(): Promise<void> {
       titre.textContent = f.nom ?? date;
       const detail = document.createElement('span');
       detail.className = 'detail';
-      const marques = f.marques?.length ?? 0;
+      const bacs = nombreDeBacs(f);
+      const marques = (f.marques?.length ?? 0) - bacs;
       detail.textContent = [
         f.nom ? date : '',
         dureeLisible((f.fin ?? f.majLe) - f.debut),
-        resumeTrace(f.distance, f.arrets.length, f.demiTours.length),
+        resumeTrace(f.distance, f.arrets.length, f.demiTours.length, bacs),
         marques > 0 ? pluriel(marques, 'marque') : '',
       ]
         .filter(Boolean)

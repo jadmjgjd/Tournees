@@ -1,7 +1,8 @@
 // Transforme une trace enregistrée en un parcours à refaire : la ligne à suivre, les virages
 // (« manœuvres ») avec le nom de la rue à prendre, et les arrêts. Code pur : testé automatiquement.
 
-import { capVers, distance, texteMarque, type Arret, type ChangementRue, type Marque, type PointTrace } from '../trace/trace';
+import { nettoyer } from '../trace/nettoyage';
+import { capVers, coteMarque, distance, estCollecte, placeDuBac, texteMarque, type Arret, type ChangementRue, type Cote, type Marque, type PointTrace } from '../trace/trace';
 
 export interface PointParcours {
   lat: number;
@@ -50,9 +51,22 @@ export interface Parcours {
   manoeuvres: Manoeuvre[];
   arrets: ArretParcours[];
   marques: MarqueParcours[];
+  /** Les points de collecte marqués, dans l'ordre du parcours. */
+  bacs: BacParcours[];
+}
+
+/** Un point de collecte sur le parcours : à quelle distance du départ, et de quel côté sont les bacs. */
+export interface BacParcours {
+  d: number;
+  /** « deux » : des bacs des deux côtés. null : le côté n'a pas été noté. */
+  cote: Cote | 'deux' | null;
+  /** Où dessiner le ou les bacs sur la carte. */
+  places: { lat: number; lon: number }[];
 }
 
 export const REGLAGES_PARCOURS = {
+  /** Deux marques de collecte à moins de cette distance (m) le long du parcours : un seul point de collecte. */
+  memeCollecte: 12,
   /** Les points moins précis que ça sont écartés. */
   precisionMax: 30,
   /** Espacement minimal entre deux points du parcours (m) : gomme le tremblement à l'arrêt. */
@@ -105,8 +119,10 @@ function rueAuTemps(rues: ChangementRue[], t: number): string | null {
   return nom;
 }
 
-export function construireParcours(trace: PointTrace[], arrets: Arret[] = [], rues: ChangementRue[] = [], marques: Marque[] = []): Parcours {
+export function construireParcours(brute: PointTrace[], arrets: Arret[] = [], rues: ChangementRue[] = [], marques: Marque[] = []): Parcours {
   const R = REGLAGES_PARCOURS;
+  // Sans le tremblement des arrêts ni les sauts du GPS : on ne guide pas sur un trait qui zigzague.
+  const trace = nettoyer(brute, arrets);
   const points: PointParcours[] = [];
   const t0 = trace[0]?.t ?? 0;
   let d = 0;
@@ -122,7 +138,7 @@ export function construireParcours(trace: PointTrace[], arrets: Arret[] = [], ru
   }
   const longueur = d;
   const dureeS = trace.length > 0 ? (trace[trace.length - 1].t - t0) / 1000 : 0;
-  if (points.length < 2) return { points, longueur, dureeS, manoeuvres: [], arrets: [], marques: [] };
+  if (points.length < 2) return { points, longueur, dureeS, manoeuvres: [], arrets: [], marques: [], bacs: [] };
 
   // ── Les virages : là où le cap change nettement sur une courte distance.
   const virage = (s: number): number => {
@@ -184,10 +200,27 @@ export function construireParcours(trace: PointTrace[], arrets: Arret[] = [], ru
   };
   const arretsParcours: ArretParcours[] = arrets.map((a) => ({ d: distanceAuTemps(a.debut), dureeS: Math.round((a.fin - a.debut) / 1000), lat: a.lat, lon: a.lon }));
   const marquesParcours: MarqueParcours[] = marques
+    .filter((m) => !estCollecte(m))
     .map((m) => ({ d: distanceAuTemps(m.t), texte: texteMarque(m), lat: m.lat, lon: m.lon }))
     .sort((a, b) => a.d - b.d);
 
-  return { points, longueur, dureeS, manoeuvres, arrets: arretsParcours, marques: marquesParcours };
+  // Les bacs : deux marques au même endroit, une de chaque côté, ne font qu'un point de collecte « des deux côtés ».
+  const bacs: BacParcours[] = [];
+  const collectes = marques
+    .filter(estCollecte)
+    .map((m) => ({ d: distanceAuTemps(m.t), cote: coteMarque(m), place: placeDuBac(m) }))
+    .sort((a, b) => a.d - b.d);
+  for (const c of collectes) {
+    const dernier = bacs[bacs.length - 1];
+    if (dernier && c.d - dernier.d <= R.memeCollecte) {
+      if (c.cote !== null && dernier.cote !== c.cote) dernier.cote = dernier.cote === null ? c.cote : 'deux';
+      dernier.places.push(c.place);
+    } else {
+      bacs.push({ d: c.d, cote: c.cote, places: [c.place] });
+    }
+  }
+
+  return { points, longueur, dureeS, manoeuvres, arrets: arretsParcours, marques: marquesParcours, bacs };
 }
 
 /** Distance telle qu'on l'annonce : arrondie, pour ne pas changer à chaque mètre. */

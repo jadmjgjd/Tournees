@@ -4,7 +4,7 @@
 import type { Carte } from './carte/carte';
 import type { SuiviRue } from './carte/rue';
 import type { TypeManoeuvre } from './guidage/parcours';
-import { TYPES_MARQUE, distanceLisible, type TypeMarque } from './trace/trace';
+import { TYPES_MARQUE, distanceLisible, estCollecte, type TypeMarque } from './trace/trace';
 
 export const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -20,6 +20,10 @@ export const el = {
   consigneSuiteFleche: $('consigne-suite-fleche'),
   consigneSuiteRue: $('consigne-suite-rue'),
   consigneMarque: $('consigne-marque'),
+  consigneBac: $('consigne-bac'),
+  collecte: $('collecte'),
+  bGauche: $<HTMLButtonElement>('b-gauche'),
+  bDroite: $<HTMLButtonElement>('b-droite'),
   annonce: $('annonce'),
   version: $('version'),
   bMarquer: $<HTMLButtonElement>('b-marquer'),
@@ -133,7 +137,10 @@ export function choisirMarque(): Promise<TypeMarque | null> {
       resolve(type);
     };
     el.choixMarques.replaceChildren(
-      ...(Object.keys(TYPES_MARQUE) as (keyof typeof TYPES_MARQUE)[]).map((type) => {
+      // La collecte a ses deux boutons à elle : elle n'est pas dans cette liste.
+      ...(Object.keys(TYPES_MARQUE) as (keyof typeof TYPES_MARQUE)[])
+        .filter((type) => !estCollecte({ type }))
+        .map((type) => {
         const b = document.createElement('button');
         b.type = 'button';
         b.textContent = TYPES_MARQUE[type];
@@ -167,8 +174,8 @@ export function chrono(ms: number): string {
   return h > 0 ? `${h}:${deux(Math.floor((s % 3600) / 60))}:${deux(s % 60)}` : `${deux(Math.floor(s / 60))}:${deux(s % 60)}`;
 }
 
-export function resumeTrace(distance: number, arrets: number, demiTours: number): string {
-  return `${distanceLisible(distance)}, ${pluriel(arrets, 'arrêt')}, ${pluriel(demiTours, 'demi-tour')}`;
+export function resumeTrace(distance: number, arrets: number, demiTours: number, bacs = 0): string {
+  return [distanceLisible(distance), bacs > 0 ? pluriel(bacs, 'bac') : '', pluriel(arrets, 'arrêt'), pluriel(demiTours, 'demi-tour')].filter(Boolean).join(', ');
 }
 
 /** Remplit le bandeau de chiffres sous la carte : jusqu'à quatre cases « chiffre + mot ». */

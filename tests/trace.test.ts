@@ -518,3 +518,201 @@ describe('marques et nom d\'une tournée', () => {
     ]);
   });
 });
+
+describe('GPS qui saute ou qui tremble', () => {
+  /** Une position posée à la main, à `est` et `nord` mètres du départ. */
+  function position(t: number, est: number, nord: number, vitesse: number | null, cap: number | null = 90, precision = 5): Position {
+    return { lat: DEPART.lat + nord / M_PAR_DEG_LAT, lon: DEPART.lon + est / mParDegLon(DEPART.lat), precision, cap, vitesse, horodatage: t };
+  }
+  const versEst = (e: Enregistreur, de: number, a: number, vitesse = 8) => {
+    for (let i = de; i <= a; i++) e.ajouter(position(T0 + i * 1000, i * vitesse, 0, vitesse));
+  };
+  const plusAuNord = (e: Enregistreur) => Math.max(...e.points.map((p) => (p.lat - DEPART.lat) * M_PAR_DEG_LAT));
+
+  it('un saut d\'une position, loin de la route, est ignoré', () => {
+    const e = new Enregistreur();
+    versEst(e, 0, 10);
+    expect(e.ajouter(position(T0 + 11000, 88, 70, 8))).toBeNull();
+    // Le camion reste dessiné là où il était vraiment.
+    expect(distance(e.affichage!, position(0, 80, 0, 0))).toBeLessThan(1);
+    versEst(e, 12, 20);
+    expect(e.sauts).toBe(1);
+    expect(e.recalages).toBe(0);
+    expect(plusAuNord(e)).toBeLessThan(1);
+    expect(e.distance).toBeGreaterThan(155);
+    expect(e.distance).toBeLessThan(165);
+  });
+
+  it('deux positions fausses de suite sont ignorées toutes les deux', () => {
+    const e = new Enregistreur();
+    versEst(e, 0, 10);
+    e.ajouter(position(T0 + 11000, 88, 70, 8));
+    e.ajouter(position(T0 + 12000, 96, 75, 8));
+    versEst(e, 13, 20);
+    expect(e.sauts).toBe(2);
+    expect(plusAuNord(e)).toBeLessThan(1);
+  });
+
+  it('trois positions de suite au même nouvel endroit : le camion y est vraiment, la trace reprend là-bas', () => {
+    const e = new Enregistreur();
+    versEst(e, 0, 10);
+    // Le GPS s'était égaré : la vraie route est 70 m plus au nord.
+    for (let i = 11; i <= 20; i++) e.ajouter(position(T0 + i * 1000, i * 8, 70, 8));
+    expect(e.recalages).toBe(1);
+    expect(e.sauts).toBe(0);
+    // Aucune position n'est perdue : celles mises de côté ont été reprises.
+    expect(e.points.filter((p) => (p.lat - DEPART.lat) * M_PAR_DEG_LAT > 60)).toHaveLength(10);
+    expect(distance(e.affichage!, position(0, 160, 70, 0))).toBeLessThan(1);
+  });
+
+  it('après un long silence du GPS, une position lointaine est prise tout de suite', () => {
+    const e = new Enregistreur();
+    versEst(e, 0, 10);
+    expect(e.ajouter(position(T0 + 40000, 380, 40, 8))).not.toBeNull();
+    expect(e.sauts).toBe(0);
+    expect(e.recalages).toBe(0);
+  });
+
+  it('une forte accélération ou un freinage sec ne sont pas pris pour un saut', () => {
+    const e = new Enregistreur();
+    let x = 0;
+    let v = 0;
+    for (let i = 0; i < 40; i++) {
+      v = i < 10 ? v + 2.5 : i < 20 ? v : Math.max(0, v - 4);
+      x += v;
+      e.ajouter(position(T0 + i * 1000, x, 0, v));
+    }
+    expect(e.sauts).toBe(0);
+    expect(e.recalages).toBe(0);
+  });
+
+  it('sans vitesse donnée par le GPS, rouler vite ne bloque pas l\'enregistrement', () => {
+    const e = new Enregistreur();
+    for (let i = 0; i <= 60; i++) e.ajouter(position(T0 + i * 1000, i * 22, 0, null, null));
+    // Au pire un recalage au début, le temps de connaître la vitesse ; ensuite tout passe.
+    expect(e.recalages).toBeLessThanOrEqual(1);
+    expect(e.sauts).toBe(0);
+    expect(e.distance).toBeGreaterThan(1300);
+  });
+
+  for (const gpsComplet of [true, false]) {
+    // Sans vitesse donnée par le GPS, l'arrêt se déduit du seul déplacement : il n'est reconnu que si le tremblement reste petit.
+    const ampleur = gpsComplet ? 6 : 2;
+    it(`à l'arrêt, un GPS qui tremble de ${ampleur} m ne fait ni bouger le camion ni grossir la distance (${gpsComplet ? 'avec' : 'sans'} vitesse)`, () => {
+      const e = new Enregistreur();
+      for (let i = 0; i <= 10; i++) e.ajouter(position(T0 + i * 1000, i * 8, 0, gpsComplet ? 8 : null, gpsComplet ? 90 : null));
+      const avant = e.distance;
+      const places: { lat: number; lon: number }[] = [];
+      const caps = new Set<number | null>();
+      for (let i = 11; i <= 70; i++) {
+        const dx = ampleur * Math.sin(i * 1.3);
+        const dy = ampleur * Math.cos(i * 0.9);
+        e.ajouter(position(T0 + i * 1000, 80 + dx, dy, gpsComplet ? 0 : null, null));
+        if (i > 20) {
+          places.push({ ...e.affichage! });
+          caps.add(e.affichage!.cap);
+        }
+      }
+      expect(e.aLArret).toBe(true);
+      // Le camion dessiné ne s'écarte pas de plus de 3 m de sa place, et son cap ne tourne pas.
+      const centre = position(0, 80, 0, 0);
+      expect(Math.max(...places.map((p) => distance(p, centre)))).toBeLessThan(3);
+      expect([...caps]).toHaveLength(1);
+      expect(e.distance - avant).toBeLessThan(8);
+      // Un point toutes les 5 s environ, pas un par tremblement.
+      expect(e.points.filter((p) => p.t > T0 + 20000).length).toBeLessThanOrEqual(11);
+      // Puis il repart : un seul arrêt.
+      for (let i = 71; i <= 80; i++) e.ajouter(position(T0 + i * 1000, 80 + (i - 70) * 8, 0, gpsComplet ? 8 : null, gpsComplet ? 90 : null));
+      expect(e.arrets).toHaveLength(1);
+    });
+  }
+
+  it('à l\'arrêt, une dérive de 20 m avec une vitesse nulle ne coupe pas l\'arrêt en deux', () => {
+    const e = new Enregistreur();
+    versEst(e, 0, 10);
+    for (let i = 11; i <= 50; i++) e.ajouter(position(T0 + i * 1000, 80 + Math.min(20, (i - 11) * 0.7), 0, 0, null));
+    versEst(e, 51, 60);
+    expect(e.arrets).toHaveLength(1);
+    expect(e.arrets[0].fin - e.arrets[0].debut).toBeGreaterThan(30000);
+  });
+});
+
+describe('bac à gauche, bac à droite', () => {
+  it('un appui note le côté, avec le cap du camion', () => {
+    const e = new Enregistreur();
+    expect(e.basculerCollecte(T0, 'droite')).toBeNull();
+    const c = new Camion(e).rouler(10, 6, 90).attendre(6);
+    expect(e.basculerCollecte(c.t, 'droite')).toBe(true);
+    expect(e.marques).toHaveLength(1);
+    expect(e.marques[0]).toMatchObject({ type: 'collecte-droite', cap: 90 });
+    expect(e.cotesIci(c.t)).toEqual({ gauche: false, droite: true });
+  });
+
+  it('les deux côtés au même arrêt, puis les boutons s\'éteignent quand le camion avance', () => {
+    const e = new Enregistreur();
+    const c = new Camion(e).rouler(10, 6, 90).attendre(6);
+    e.basculerCollecte(c.t, 'gauche');
+    e.basculerCollecte(c.t + 1000, 'droite');
+    expect(e.cotesIci(c.t + 1000)).toEqual({ gauche: true, droite: true });
+    c.rouler(5, 6, 90);
+    expect(e.cotesIci(c.t)).toEqual({ gauche: false, droite: false });
+    expect(e.marques.map((m) => m.type)).toEqual(['collecte-gauche', 'collecte-droite']);
+  });
+
+  it('un deuxième appui sur le même bouton, au même endroit, annule', () => {
+    const e = new Enregistreur();
+    const c = new Camion(e).rouler(10, 6, 90).attendre(6);
+    expect(e.basculerCollecte(c.t, 'gauche')).toBe(true);
+    expect(e.basculerCollecte(c.t + 2000, 'gauche')).toBe(false);
+    expect(e.marques).toHaveLength(0);
+    // Plus loin, le même bouton note un nouveau bac au lieu d'annuler l'ancien.
+    expect(e.basculerCollecte(c.t + 3000, 'gauche')).toBe(true);
+    c.rouler(6, 6, 90).attendre(6);
+    expect(e.basculerCollecte(c.t, 'gauche')).toBe(true);
+    expect(e.marques).toHaveLength(2);
+  });
+});
+
+describe('bacs dans un fichier de trace', () => {
+  it('le côté et le cap font l\'aller-retour par un fichier', async () => {
+    const journal = new JournalTraces(new StockageMemoire());
+    const e = new Enregistreur();
+    const c = new Camion(e).rouler(20, 6, 90).attendre(6);
+    e.basculerCollecte(c.t, 'droite');
+    c.rouler(20, 6, 90).attendre(6);
+    e.basculerCollecte(c.t, 'gauche');
+    e.terminer(c.t);
+    const origine = await journal.creer(T0);
+    await journal.ajouter(origine, e.points.slice(0), e, c.t);
+    await journal.clore(origine, c.t);
+    const { texte } = await journal.exporter(origine);
+    const copie = await new JournalTraces(new StockageMemoire()).importer(texte);
+    expect(copie.marques).toEqual(e.marques);
+    expect(copie.marques!.map((m) => [m.type, m.cap])).toEqual([
+      ['collecte-droite', 90],
+      ['collecte-gauche', 90],
+    ]);
+  });
+
+  it('un cap impossible dans un fichier est ignoré', async () => {
+    const f = await new JournalTraces(new StockageMemoire()).importer(
+      JSON.stringify({
+        format: 'tournees-trace',
+        version: 1,
+        debut: '2026-12-31T04:00:00.000Z',
+        points: [
+          [0, 45.1885, 5.7245, 5, 6, 90],
+          [1, 45.1885, 5.7246, 5, 6, 90],
+        ],
+        marques: [
+          { s: 1, lat: 45.1885, lon: 5.7246, type: 'collecte-gauche', cap: 725 },
+          { s: 1, lat: 45.1885, lon: 5.7246, type: 'collecte-droite', cap: '90' },
+        ],
+      }),
+    );
+    expect(f.marques).toEqual([
+      { t: f.debut + 1000, lat: 45.1885, lon: 5.7246, type: 'collecte-gauche' },
+      { t: f.debut + 1000, lat: 45.1885, lon: 5.7246, type: 'collecte-droite' },
+    ]);
+  });
+});

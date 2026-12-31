@@ -403,6 +403,26 @@ body:not(.en-route) #annonce {
   color: var(--soleil);
 }
 
+/* Le prochain point de collecte : une étiquette verte sous la consigne, du côté où sont les bacs. */
+#consigne-bac {
+  margin: 8px 0 0;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: #1c6b47;
+  box-shadow: 0 6px 14px rgb(0 0 0 / 0.4);
+  color: #ffffff;
+  font-size: 18px;
+  font-weight: 900;
+}
+
+#consigne-bac[data-cote='droite'] {
+  justify-self: end;
+}
+
+#consigne-bac[data-cote='deux'] {
+  justify-self: center;
+}
+
 /* Un endroit marqué qui approche : une étiquette jaune sous la consigne. */
 #consigne-marque {
   margin: 8px 0 0;
@@ -924,6 +944,63 @@ body.en-route main {
   flex: none;
   gap: 12px;
   padding-top: 12px;
+}
+
+/* Les deux boutons de collecte : juste sous la carte, chacun de son côté, assez gros pour un pouce ganté. */
+#collecte {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+#collecte[hidden] {
+  display: none;
+}
+
+#collecte button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 72px;
+  padding: 8px 10px;
+  border: 3px solid transparent;
+  border-radius: 22px;
+  background: var(--tableau);
+  box-shadow: 0 5px 0 var(--tranche);
+  font-size: 19px;
+  font-weight: 900;
+  line-height: 1.1;
+}
+
+#collecte svg {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  fill: none;
+  stroke: #58dd9a;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Allumé : la collecte de ce côté est notée pour l'endroit où l'on est. Un nouvel appui l'enlève. */
+#collecte button[aria-pressed='true'] {
+  border-color: #58dd9a;
+  background: #1c6b47;
+  box-shadow: 0 5px 0 #124a31;
+}
+
+#collecte button[aria-pressed='true'] svg {
+  stroke: #ffffff;
+}
+
+body.en-route #collecte {
+  order: 0;
+}
+
+body.guidage #collecte {
+  display: none;
 }
 
 body.en-route #instruments {

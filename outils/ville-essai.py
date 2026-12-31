@@ -288,6 +288,13 @@ def ecrire_trace(sortie):
         return {"s": p[0], "lat": p[1], "lon": p[2], "type": sorte}
 
     marques = [marque(0.34, "marche-arriere"), marque(0.52, "danger")]
+    # Les bacs : à droite, à gauche, des deux côtés, ou rien (un feu rouge), d'un arrêt à l'autre.
+    for i, arret in enumerate(arrets):
+        cotes = (["droite"], ["gauche"], ["gauche", "droite"], [], ["droite"])[i % 5]
+        avant = [p for p in points if p[0] <= arret["debutS"] and p[5] is not None]
+        cap = avant[-1][5] if avant else 90
+        for cote in cotes:
+            marques.append({"s": round(arret["debutS"] + 2, 1), "lat": arret["lat"], "lon": arret["lon"], "type": "collecte-" + cote, "cap": cap})
     trace = {
         "format": "tournees-trace", "version": 1, "nom": "Tournée d'essai", "debut": "2026-12-31T04:00:00.000Z",
         "dureeS": round(t, 1), "distanceM": round(distance), "conducteur": "collegue",

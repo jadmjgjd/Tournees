@@ -142,7 +142,12 @@ await carton('2-titre', 'Refaire la tournée', 'Virage par virage, avec la rue �
 
 await filmer('3-guidage', async () => {
   await pause(900);
-  await toucher('#liste-traces li .grille button');
+  // La tournée reçue est choisie par son nom, pas par sa place dans la liste : la place dépend de l'heure qu'il est.
+  await page.evaluate(() => {
+    const li = [...document.querySelectorAll('#liste-traces li')].find((l) => l.querySelector('strong').textContent === "Tournée d'essai");
+    [...li.querySelectorAll('.grille button')].find((b) => b.textContent === 'Essayer').dataset.choisi = 'oui';
+  });
+  await toucher('#liste-traces button[data-choisi]');
   await page.waitForFunction(() => document.body.classList.contains('guidage'), { timeout: 10000 });
   // Jusqu'après le premier virage, puis quelques secondes dans la rue suivante.
   await page.waitForFunction(() => document.getElementById('consigne-rue').textContent === 'Rue Nicolas Chorier', { timeout: 120000 });
