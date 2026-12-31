@@ -307,4 +307,6 @@ Le conseil d'installation dit maintenant pourquoi : installée sur l'écran d'ac
 
 Reste à vérifier sur son iPhone avant la prochaine tournée : que « Faire une copie » ouvre bien le partage et que le fichier arrive dans Fichiers. Un essai d'une minute suffit.
 
+**Cause confirmée (10 h 38 et 10 h 47).** Le conducteur : « j'étais en navigation privée », puis « j'avais fermé l'onglet ». La tournée du 31/12 est donc perdue pour de bon ; la tournée 13 est à réenregistrer au prochain lundi ou jeudi. Avant cela, de son côté : sortir de la navigation privée, installer l'appli sur l'écran d'accueil, et faire un essai d'une minute de « Faire une copie » (le partage n'a jamais été vu sur son iPhone).
+
 ### Étapes 2 à 7 : pas commencées
