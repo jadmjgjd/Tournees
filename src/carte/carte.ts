@@ -300,8 +300,6 @@ export interface Carte {
   /** Vrai si la carte suit le camion. */
   suit(): boolean;
   surSuivi(rappel: (suit: boolean) => void): void;
-  /** Bloque ou débloque les gestes sur la carte (quand le camion roule). */
-  verrouiller(verrou: boolean): void;
   /** La rue sous le camion, d'après la carte. */
   rue(): RueTrouvee | null;
   /** Résout quand la carte a fini de dessiner ce qu'elle a à l'écran. */
@@ -788,13 +786,6 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
     suit: () => suivi,
     surSuivi(rappel) {
       rappelSuivi = rappel;
-    },
-    verrouiller(verrou) {
-      for (const g of [carte.dragPan, carte.scrollZoom, carte.touchZoomRotate, carte.doubleClickZoom]) {
-        if (verrou) g.disable();
-        else g.enable();
-      }
-      if (!verrou) carte.touchZoomRotate.disableRotation();
     },
     rue() {
       if (!position || !chargee) return null;

@@ -4,6 +4,7 @@
 import type { Carte } from './carte/carte';
 import type { SuiviRue } from './carte/rue';
 import type { TypeManoeuvre } from './guidage/parcours';
+import { JOURS } from './trace/jours';
 import { TYPES_MARQUE, distanceLisible, estCollecte, texteFinTour, type TypeMarque } from './trace/trace';
 
 export const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -25,6 +26,12 @@ export const el = {
   bGauche: $<HTMLButtonElement>('b-gauche'),
   bDroite: $<HTMLButtonElement>('b-droite'),
   annonce: $('annonce'),
+  duJour: $('du-jour'),
+  duJourTitre: $('du-jour-titre'),
+  duJourNom: $('du-jour-nom'),
+  duJourDetail: $('du-jour-detail'),
+  bDuJour: $<HTMLButtonElement>('b-du-jour'),
+  choixJours: $('choix-jours'),
   version: $('version'),
   bMarquer: $<HTMLButtonElement>('b-marquer'),
   marques: $('marques'),
@@ -111,19 +118,37 @@ export function demander(titre: string, texte: string, oui: string, non = 'Annul
   });
 }
 
-/** Demande un texte court (le nom d'une tournée). Rend null si on annule. */
-export async function demanderTexte(titre: string, valeur: string, oui: string): Promise<string | null> {
-  el.champ.value = valeur;
+/**
+ * Demande le nom d'une tournée et les jours de la semaine où elle se fait (1 pour lundi… 7 pour dimanche).
+ * Rend null si on remet à plus tard.
+ */
+export async function demanderNomEtJours(titre: string, nom: string, jours: number[], non = 'Annuler'): Promise<{ nom: string; jours: number[] } | null> {
+  const choisis = new Set(jours);
+  el.choixJours.replaceChildren(
+    ...JOURS.map((jour, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      // L, M, M, J, V, S, D : le nom entier est donné aux lecteurs d'écran.
+      b.textContent = jour[0].toUpperCase();
+      b.setAttribute('aria-label', jour);
+      b.setAttribute('aria-pressed', String(choisis.has(i + 1)));
+      b.onclick = () => {
+        if (choisis.has(i + 1)) choisis.delete(i + 1);
+        else choisis.add(i + 1);
+        b.setAttribute('aria-pressed', String(choisis.has(i + 1)));
+      };
+      return b;
+    }),
+  );
+  el.choixJours.hidden = false;
+  el.champ.value = nom;
+  el.champ.placeholder = 'Nom de la tournée';
   el.champ.hidden = false;
-  const reponse = demander(titre, '', oui);
-  el.champ.focus();
-  el.champ.onkeydown = (e) => {
-    if (e.key === 'Enter') el.bOui.click();
-  };
-  const accepte = await reponse;
+  const accepte = await demander(titre, 'Son nom, et les jours où tu la fais.', 'Enregistrer', non);
   el.champ.hidden = true;
-  el.champ.onkeydown = null;
-  return accepte ? el.champ.value : null;
+  el.choixJours.hidden = true;
+  el.choixJours.replaceChildren();
+  return accepte ? { nom: el.champ.value, jours: [...choisis].sort((a, b) => a - b) } : null;
 }
 
 /**

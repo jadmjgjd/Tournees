@@ -109,6 +109,10 @@ export interface ChangementRue {
 export const REGLAGES = {
   /** Au-delà de cette précision (m), la position est ignorée. */
   precisionMax: 50,
+  /** Jusqu'à cette précision (m), une position est bonne. Entre les deux, elle ne sert que faute de mieux. */
+  precisionBonne: 20,
+  /** Quand le GPS ne donne pas la vitesse, on admet jusqu'à celle-ci (m/s, soit 144 km/h) entre deux positions de suite. */
+  vitesseInconnue: 40,
   /** En mouvement, un point est gardé tous les 3 m au moins. */
   pasDistance: 3,
   /** À l'arrêt, un point est gardé toutes les 5 s. */
@@ -152,6 +156,15 @@ export function trajetPossible(metres: number, ms: number, vitesse: number, flou
   if (ms > REGLAGES.silenceMax) return true;
   const dt = ms / 1000;
   return metres <= (vitesse * 1.5 + REGLAGES.accelMax * dt) * dt + flou + 5;
+}
+
+/**
+ * Vrai si ces deux positions de suite peuvent être celles d'un même camion, d'après les vitesses que le GPS donne
+ * avec elles. Sert à savoir si des positions mises de côté se confirment l'une l'autre.
+ */
+function seSuivent(a: Position, b: Position): boolean {
+  const vitesse = Math.max(a.vitesse ?? -1, b.vitesse ?? -1);
+  return trajetPossible(distance(a, b), b.horodatage - a.horodatage, vitesse >= 0 ? vitesse : REGLAGES.vitesseInconnue, a.precision + b.precision);
 }
 
 /** Vrai si le GPS lui-même annonce une vitesse nulle (et pas seulement une vitesse inconnue). */
@@ -216,8 +229,16 @@ export class Enregistreur implements EtatEnregistreur {
   affichage: { lat: number; lon: number; cap: number | null } | null = null;
 
   private brut: Position | null = null;
+  /** L'heure de la dernière position reçue, bonne ou mauvaise : elle sert à repérer les silences du GPS. */
+  private recu: number | null = null;
+  /** L'heure à laquelle le GPS a (re)commencé à parler, après un silence ou au tout début. */
+  private reprise = 0;
+  /** L'heure de la dernière position précise (20 m ou mieux). */
+  private derniereBonne: number | null = null;
   /** Positions mises de côté : trop loin pour être vraies, sauf si les suivantes les confirment. */
   private doute: Position[] = [];
+  /** Vrai si elles attendent seulement parce que le GPS reprend (silence ou tout début), pas parce qu'elles sautent. */
+  private douteDeReprise = false;
   /** Le dernier cap pris en roulant franchement : c'est celui qu'on garde à l'arrêt. */
   private capStable: number | null = null;
   /** Dernières positions reçues, pour estimer la vitesse quand le GPS ne la donne pas. */
@@ -230,6 +251,9 @@ export class Enregistreur implements EtatEnregistreur {
   /** Reprend un enregistrement interrompu (appli fermée) là où il en était. */
   static reprendre(etat: EtatEnregistreur): Enregistreur {
     const e = new Enregistreur();
+    // Le camion est redessiné là où la trace s'arrête, en attendant que le GPS confirme où il est vraiment.
+    const dernier = etat.points[etat.points.length - 1];
+    if (dernier) e.affichage = { lat: dernier.lat, lon: dernier.lon, cap: dernier.c };
     e.points = etat.points;
     e.arrets = etat.arrets;
     e.demiTours = etat.demiTours;
@@ -248,34 +272,71 @@ export class Enregistreur implements EtatEnregistreur {
   /**
    * Ajoute une position. Renvoie le dernier point gardé dans la trace à cette occasion, sinon null.
    *
-   * Un GPS saute parfois à un endroit impossible, puis revient. Une position trop loin de la précédente pour un
-   * camion est donc mise de côté. Si la suivante revient sur la route, le saut est oublié. Si trois de suite
-   * restent là-bas, c'est que le camion y est vraiment : elles sont alors prises toutes les trois.
+   * Tout ce que donne un GPS n'est pas bon à prendre :
+   * - une position très floue (plus de 50 m) n'est jamais prise ;
+   * - une position moyenne (20 à 50 m) n'est prise que si le GPS n'a rien de mieux depuis dix secondes ;
+   * - une position trop loin de la précédente pour un camion est mise de côté : si la suivante revient sur la
+   *   route, le saut est oublié ; si trois de suite se tiennent là-bas, le camion y est vraiment ;
+   * - après un silence (l'appli quittée puis rouverte, un tunnel), les premières positions sont souvent fausses :
+   *   on attend que trois de suite soient d'accord avant de reprendre le trait. Pareil au tout début.
    */
   ajouter(pos: Position): PointTrace | null {
+    const t = pos.horodatage;
+    if (this.recu !== null && t <= this.recu) return null;
+    const silence = this.recu !== null && t - this.recu > REGLAGES.silenceMax;
+    if (this.recu === null || silence) this.reprise = t;
+    this.recu = t;
+    if (silence) this.apresSilence();
+
     if (tropFloue(pos)) {
       this.rejetees += 1;
       return null;
     }
+    if (pos.precision > REGLAGES.precisionBonne) {
+      const mieuxIlYAPeu = this.derniereBonne !== null && t - this.derniereBonne <= REGLAGES.silenceMax;
+      if (mieuxIlYAPeu || t - this.reprise < REGLAGES.silenceMax) {
+        this.rejetees += 1;
+        return null;
+      }
+    } else {
+      this.derniereBonne = t;
+    }
+
     const precedent = this.brut;
-    if (precedent && pos.horodatage <= precedent.horodatage) return null;
-    // Une position qui prolonge celles mises de côté les confirme ; sinon, si elle est de nouveau sur la route,
-    // c'est que le GPS en était seulement sorti un instant.
-    const enAttente = this.doute[this.doute.length - 1];
-    const confirme = enAttente !== undefined && this.plausible(enAttente, pos);
-    if (!precedent || (!confirme && this.plausible(precedent, pos))) {
+    // Peut-on juger cette position d'après la précédente ? Pas au tout début, ni après un silence.
+    const jugeable = precedent !== null && t - precedent.horodatage <= REGLAGES.silenceMax;
+    if (jugeable && this.plausible(precedent, pos)) {
+      // Elle est sur la route : celles mises de côté n'étaient qu'un saut.
       this.sauts += this.doute.length;
       this.doute = [];
       return this.prendre(pos);
     }
+    // À confirmer. Si elle ne prolonge pas celles déjà mises de côté, c'est une autre histoire qui commence.
+    const enAttente = this.doute[this.doute.length - 1];
+    if (enAttente !== undefined && !seSuivent(enAttente, pos)) {
+      this.sauts += this.doute.length;
+      this.doute = [];
+    }
+    if (this.doute.length === 0) this.douteDeReprise = !jugeable;
     this.doute.push(pos);
     if (this.doute.length < REGLAGES.confirmations) return null;
     const confirmees = this.doute;
     this.doute = [];
-    this.recalages += 1;
+    if (jugeable) this.recalages += 1;
     let dernier: PointTrace | null = null;
     for (const p of confirmees) dernier = this.prendre(p) ?? dernier;
     return dernier;
+  }
+
+  /** Le GPS revient après un silence : on ne sait pas ce que le camion a fait entre-temps. */
+  private apresSilence(): void {
+    // Un arrêt en cours s'arrête là où on l'a vu pour la dernière fois ; rien ne dit que le camion y est encore.
+    this.fermerArret();
+    this.candidat = null;
+    this.recents = [];
+    this.vitesse = null;
+    this.sauts += this.doute.length;
+    this.doute = [];
   }
 
   /** Vrai si un camion a pu aller de l'une à l'autre de ces deux positions dans le temps qui les sépare. */
@@ -413,6 +474,10 @@ export class Enregistreur implements EtatEnregistreur {
 
   /** Clôt l'enregistrement : un arrêt en cours est terminé à l'heure donnée. */
   terminer(t: number): void {
+    // Des positions attendaient d'être confirmées après un silence ou au tout début : il n'en viendra plus d'autres.
+    // Elles se tiennent entre elles, on les prend. (Un saut en cours, lui, reste dehors.)
+    if (this.douteDeReprise) for (const p of this.doute) this.prendre(p);
+    this.doute = [];
     if (this.arret) {
       this.arret.fin = Math.max(this.arret.fin, t);
       this.fermerArret();

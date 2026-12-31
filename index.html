@@ -91,6 +91,14 @@
     <main>
       <p id="installer" class="encart" hidden></p>
 
+      <!-- La tournée prévue aujourd'hui, d'après les jours donnés à chaque tournée. -->
+      <section id="du-jour" hidden>
+        <p id="du-jour-titre"></p>
+        <strong id="du-jour-nom"></strong>
+        <span id="du-jour-detail" class="detail"></span>
+        <button id="b-du-jour" type="button" class="principal">Refaire la tournée du jour</button>
+      </section>
+
       <dl id="instruments" hidden>
         <div>
           <dt></dt>
@@ -191,7 +199,7 @@
       <div class="carton" role="dialog" aria-modal="true" aria-labelledby="securite-titre">
         <h2 id="securite-titre">Avant de rouler</h2>
         <p>Le téléphone est fixé sur son support.</p>
-        <p>On ne touche l'écran qu'à l'arrêt.</p>
+        <p>Si c'est toi qui conduis, laisse un collègue toucher l'écran, ou attends l'arrêt.</p>
         <button id="b-securite" type="button" class="principal">J'ai compris</button>
       </div>
     </div>
@@ -201,6 +209,8 @@
         <h2 id="confirmation-titre"></h2>
         <p id="confirmation-texte"></p>
         <input id="champ" type="text" maxlength="60" autocomplete="off" aria-labelledby="confirmation-titre" hidden />
+        <!-- Les jours de la semaine où la tournée se fait : sept boutons à allumer. -->
+        <div id="choix-jours" role="group" aria-label="Jours de la tournée" hidden></div>
         <button id="b-oui" type="button" class="principal"></button>
         <button id="b-non" type="button"></button>
       </div>

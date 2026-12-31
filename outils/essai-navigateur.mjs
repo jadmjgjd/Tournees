@@ -42,15 +42,16 @@ await capture('1-accueil.png');
 
 // 2. Enregistrement, c'est moi qui conduis.
 await page.click('#b-essai');
-resultat.question = await texte('#confirmation-titre');
-await capture('2-qui-conduit.png');
-await page.click('#b-non');
 await n.attendreEtat('c-gps', 'ok');
 await rouler(12, +1);
 resultat.rueEnRoulant = `${await texte('#rue-detail')} / ${await texte('#rue-nom')}`;
 resultat.vitesseEnRoulant = await texte('#vitesse');
+// En roulant, les boutons répondent : le téléphone est souvent tenu par un collègue.
 await page.click('#b-moins');
-resultat.boutonEnRoulant = await n.message();
+await pause(1200);
+resultat.boutonEnRoulant = await page.$eval('[data-camera]', (c) => `vue à ${c.dataset.camera.split(' ')[0]}`);
+await page.click('#b-plus');
+await pause(1200);
 await capture('3-enregistrement.png');
 await attendre(5);
 // À l'arrêt, on marque l'endroit : une marche arrière.
@@ -141,11 +142,24 @@ await attendre(6);
 await page.click('#b-essai');
 await page.click('#b-oui');
 await page.waitForFunction(() => !document.body.classList.contains('en-route'), { timeout: 15000 });
-await pause(1500);
+// À la fin, l'appli demande le nom et les jours de la tournée. Le jour de l'enregistrement est déjà allumé.
+await page.waitForSelector('#choix-jours:not([hidden])', { timeout: 5000 });
+await pause(400);
+const joursAllumes = () => page.$$eval('#choix-jours button[aria-pressed="true"]', (b) => b.map((x) => x.getAttribute('aria-label')));
+const aujourdhui = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'][new Date().getDay()];
+resultat.jourPropose = { allumes: await joursAllumes(), aujourdhui };
+await capture('4a-nom-et-jours.png');
+await page.click('#b-non');
+await pause(1200);
 resultat.apresEnregistrement = await page.$$eval('#liste-traces li', (l) => l.map((li) => li.querySelector('div').textContent.trim().replace(/\s+/g, ' ')));
-// On donne un nom à la tournée.
-await page.evaluate(() => [...document.querySelectorAll('#liste-traces li .grille button')].find((b) => b.textContent === 'Renommer').click());
+resultat.duJourApresEnregistrement = `${await texte('#du-jour-titre')} | ${await texte('#du-jour-nom')} | ${await texte('#du-jour-detail')} | bouton : ${await texte('#b-du-jour')}`;
+// On lui donne un nom, et un deuxième jour.
+await page.evaluate(() => [...document.querySelectorAll('#liste-traces li .grille button')].find((b) => b.textContent === 'Nom et jours').click());
 await pause(300);
+await page.evaluate((jour) => {
+  const autre = jour === 'lundi' ? 'jeudi' : 'lundi';
+  [...document.querySelectorAll('#choix-jours button')].find((b) => b.getAttribute('aria-label') === autre).click();
+}, aujourdhui);
 await page.type('#champ', 'Tournée 7, lundi');
 await page.click('#b-oui');
 await pause(500);

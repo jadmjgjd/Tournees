@@ -2,6 +2,7 @@
 // l'enregistrement : si l'appli se ferme, on perd au plus les dernières secondes.
 // Les traces restent sur le téléphone ; elles n'en sortent que si le conducteur les envoie lui-même.
 
+import { joursPropres } from './jours';
 import type { Passage } from '../guidage/temps';
 import type { Stockage } from '../services/stockage';
 import { estGpx, lireGpx, lireReperesGpx } from './gpx';
@@ -29,6 +30,8 @@ export interface FicheTrace {
   passager?: boolean;
   /** Les fois où cette tournée a été refaite en entier avec le guidage : elles font la durée habituelle. */
   passages?: Passage[];
+  /** Les jours de la semaine où cette tournée se fait : 1 pour lundi… 7 pour dimanche. */
+  jours?: number[];
 }
 
 /** Combien de passages on garde par tournée : de quoi faire une moyenne, sans grossir sans fin. */
@@ -102,6 +105,14 @@ export class JournalTraces {
     const propre = nom.trim().replace(/\s+/g, ' ').slice(0, 60);
     if (propre) fiche.nom = propre;
     else delete fiche.nom;
+    await this.stockage.ecrire(cleFiche(fiche.id), fiche);
+  }
+
+  /** Dit quels jours de la semaine cette tournée se fait. Une liste vide enlève les jours. */
+  async planifier(fiche: FicheTrace, jours: number[]): Promise<void> {
+    const propres = joursPropres(jours);
+    if (propres.length > 0) fiche.jours = propres;
+    else delete fiche.jours;
     await this.stockage.ecrire(cleFiche(fiche.id), fiche);
   }
 
@@ -220,7 +231,7 @@ export class JournalTraces {
       const dureeS = nombre(p.dureeS, 1, 48 * 3600);
       if (Number.isFinite(quand) && dureeS !== null) passages.push({ debut: quand, dureeS: Math.round(dureeS) });
     }
-    return this.ranger(debut, points, { arrets, demiTours, rues, marques, nom, distance: metres, passager: f.conducteur === 'collegue', passages });
+    return this.ranger(debut, points, { arrets, demiTours, rues, marques, nom, distance: metres, passager: f.conducteur === 'collegue', passages, jours: joursPropres(f.jours) });
   }
 
   /**
@@ -252,7 +263,7 @@ export class JournalTraces {
   private async ranger(
     debut: number,
     points: PointTrace[],
-    reste: { arrets: Arret[]; demiTours: DemiTour[]; rues: ChangementRue[]; marques: Marque[]; nom: string; distance: number; passager: boolean; passages?: Passage[] },
+    reste: { arrets: Arret[]; demiTours: DemiTour[]; rues: ChangementRue[]; marques: Marque[]; nom: string; distance: number; passager: boolean; passages?: Passage[]; jours?: number[] },
   ): Promise<FicheTrace> {
     const ids = (await this.stockage.lire<string[]>(CLE_LISTE)) ?? [];
     let id = String(debut);
@@ -274,6 +285,7 @@ export class JournalTraces {
       majLe: fin,
       passager: reste.passager,
       ...(reste.passages && reste.passages.length > 0 ? { passages: reste.passages } : {}),
+      ...(reste.jours && reste.jours.length > 0 ? { jours: reste.jours } : {}),
     };
     for (let i = 0; i < points.length; i += 500) {
       await this.stockage.ecrire(clePaquet(id, fiche.paquets), points.slice(i, i + 500).map(versLigne));
@@ -313,6 +325,7 @@ export class JournalTraces {
         ...(m.numero !== undefined ? { numero: m.numero } : {}),
         ...(m.note ? { note: m.note } : {}),
       })),
+      ...(fiche.jours && fiche.jours.length > 0 ? { jours: fiche.jours } : {}),
       ...(fiche.passages && fiche.passages.length > 0
         ? { passages: fiche.passages.map((p) => ({ debut: new Date(p.debut).toISOString(), dureeS: p.dureeS })) }
         : {}),

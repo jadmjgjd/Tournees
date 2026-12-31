@@ -117,7 +117,6 @@ await filmer('1-enregistrer', async () => {
   await pause(1200);
   await toucher('#b-essai');
   await pause(1300);
-  await toucher('#b-oui');
   await n.attendreEtat('c-gps', 'ok');
   await rouler(7);
   await rouler(2, 4);
@@ -130,6 +129,10 @@ await filmer('1-enregistrer', async () => {
   await pause(1100);
   await toucher('#b-oui');
   await page.waitForFunction(() => !document.body.classList.contains('en-route'), { timeout: 15000 });
+  // Le nom et les jours de la tournée : on garde le jour proposé.
+  await page.waitForSelector('#choix-jours:not([hidden])', { timeout: 5000 });
+  await pause(1500);
+  await toucher('#b-oui');
   await pause(2500);
 });
 

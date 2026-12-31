@@ -85,9 +85,8 @@ await page.click('#b-carte');
 await n.attendreEtat('c-carte', 'ok');
 await pause(1200);
 
-// ── Enregistrement, c'est moi qui conduis ──
+// ── Enregistrement ──
 await page.click('#b-essai');
-await page.click('#b-non');
 await n.attendreEtat('c-gps', 'ok');
 await rouler(3, +1);
 await attendre(3);
@@ -188,7 +187,10 @@ await rouler(2, +1);
 await glisser(150, 300, 260, 420);
 await pause(300);
 m = await mesure();
-verifier('en roulant (conducteur), un doigt sur la carte ne la déplace pas', centre(m) && !m.recentrer, dit(m));
+verifier('en roulant, un doigt déplace la carte comme à l\'arrêt', !centre(m) && m.recentrer, dit(m));
+await rouler(6, +1);
+m = await mesure();
+verifier('puis, sans y toucher, la carte revient sur le camion qui roule', centre(m) && !m.recentrer, dit(m));
 
 await attendre(3);
 await toucher('#b-tout');
@@ -200,7 +202,7 @@ const avant = await mesure();
 if (avant.recentrer) await toucher('#b-recentrer');
 await pause(1500);
 m = await mesure();
-verifier('en roulant, « Recentrer » répond quand même', avant.recentrer && centre(m) && !m.recentrer, `${dit(m)} ; message : ${await n.message()}`);
+verifier('en roulant, « Recentrer » répond', avant.recentrer && centre(m) && !m.recentrer, dit(m));
 
 // Un message qui arrive ou qui s'efface ne doit rien déplacer : ni la carte, ni un bouton.
 const places = () =>
@@ -248,6 +250,9 @@ await attendre(5);
 await page.click('#b-essai');
 await page.click('#b-oui');
 await page.waitForFunction(() => !document.body.classList.contains('en-route'), { timeout: 15000 });
+// Le nom et les jours de la tournée : plus tard.
+await page.waitForSelector('#choix-jours:not([hidden])', { timeout: 5000 });
+await page.click('#b-non');
 await (await page.$('#f-trace')).uploadFile(tournee);
 await page.waitForFunction(() => [...document.querySelectorAll('#liste-traces li strong')].some((s) => s.textContent === "Tournée d'essai"), { timeout: 10000 });
 await page.evaluate(() => {

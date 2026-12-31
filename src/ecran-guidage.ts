@@ -14,8 +14,6 @@ import { dureesConnues, type FicheTrace, type JournalTraces } from './trace/jour
 import { capVers, distanceLisible, precisionLisible, tropFloue } from './trace/trace';
 import { demander, dire, el, fleche, heure, majInstruments, majPlaque, majVitesse } from './ui';
 
-/** Au-dessus de 5 km/h, celui qui conduit ne peut rien toucher. */
-const VITESSE_MAX_BOUTONS = 1.4;
 /** La voix annonce un virage à ces distances (m), une fois chacune. */
 const ANNONCES = [200, 40];
 /** Un essai sans rouler dure environ trois minutes, quelle que soit la longueur de la tournée. */
@@ -69,12 +67,6 @@ let actif: GuidageActif | null = null;
 const suiviRue = new SuiviRue();
 
 export const guidageEnCours = () => actif !== null;
-
-/** Vrai quand le conducteur roule : aucun bouton ne doit répondre. */
-export function guidageRoule(): boolean {
-  const d = actif?.derniere;
-  return !!actif && !actif.essai && !!d && Date.now() - d.horodatage < 5000 && (d.vitesse ?? 0) > VITESSE_MAX_BOUTONS;
-}
 
 /** Les quelques mètres de parcours autour d'un virage, pour y poser la flèche blanche. */
 function ligneDuVirage(p: Parcours, m: Manoeuvre): [number, number][] {
@@ -162,7 +154,6 @@ function surPosition(p: Position): void {
   const carte = a.dep.carte();
   majVitesse(p.vitesse);
   if (carte) {
-    carte.verrouiller(guidageRoule());
     // Tant que le camion suit le parcours, la flèche est posée sur la ligne et tournée dans son sens :
     // les quelques mètres d'erreur du GPS ne la font pas flotter à côté de la rue.
     let affichee = p;
@@ -281,16 +272,11 @@ export async function lancerGuidage(fiche: FicheTrace, essai: boolean, dep: Depe
 export async function quitterGuidage(): Promise<void> {
   const a = actif;
   if (!a) return;
-  if (guidageRoule()) {
-    dire("À l'arrêt seulement : les boutons ne répondent pas quand le camion roule.");
-    return;
-  }
   if (!a.etat?.termine && !a.essai && !(await demander('Quitter le guidage ?', 'La tournée ne sera pas marquée comme faite.', 'Oui, quitter'))) return;
   a.source.arreter();
   actif = null;
   if (!a.essai) await a.dep.ecran.relacher();
   const carte = a.dep.carte();
-  carte?.verrouiller(false);
   carte?.montrerParcours(null);
   carte?.montrerVirage(null);
   carte?.cacherCamion();

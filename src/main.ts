@@ -14,25 +14,23 @@ import './style.css';
 import { chargerCarte, infoServeur, telechargerCarte, type FicheCarte } from './carte/archive';
 import { creerCarte, type Carte } from './carte/carte';
 import { SuiviRue } from './carte/rue';
-import { guidageEnCours, guidageRoule, lancerGuidage, quitterGuidage, type Dependances } from './ecran-guidage';
+import { guidageEnCours, lancerGuidage, quitterGuidage, type Dependances } from './ecran-guidage';
 import { bilan, decrireAppareil, noterPosition, noterReseau, noterVisibilite, nouvelEssai, rapport, terminer, type Contexte, type EtatEssai } from './essai';
 import { EcranNavigateur } from './services/ecran';
 import { dureeHabituelle, tempsLisible } from './guidage/temps';
+import { JOURS, jourDe, joursLisibles, ordreAccueil, tourneeDuJour } from './trace/jours';
 import { PositionNavigateur, type ErreurPosition, type Position } from './services/position';
 import { StockageIndexedDB } from './services/stockage';
 import { VoixNavigateur, type EtatVoix } from './services/voix';
 import { dureesConnues, JournalTraces, type FicheTrace } from './trace/journal';
 import { Enregistreur, distanceLisible, dureeLisible, estCollecte, placeDuBac, precisionLisible, texteMarque, tropFloue, type Cote, type TypeMarque } from './trace/trace';
-import { choisirMarque, chrono, demander, demanderTexte, deux, dire, el, heure, installee, majInstruments, majPlaque, majVitesse, mo, pluriel, resumeTrace, version, voyant } from './ui';
+import { choisirMarque, chrono, demander, demanderNomEtJours, deux, dire, el, heure, installee, majInstruments, majPlaque, majVitesse, mo, pluriel, resumeTrace, version, voyant } from './ui';
 
 const NOM_CARTE = 'grenoble';
 const URL_CARTE: string = import.meta.env.VITE_CARTE_URL ?? 'carte/grenoble.pmtiles';
 const PHRASE = 'Dans deux cents mètres, tournez à droite, rue Ampère.';
 /** La voix se fait entendre à ces minutes-là, puis se tait : assez pour prouver qu'elle marche sans toucher l'écran. */
 const ANNONCES_MIN = [5, 10, 20, 30];
-/** Au-dessus de 5 km/h, celui qui conduit ne peut rien toucher. */
-const VITESSE_MAX_BOUTONS = 1.4;
-/** Une appli fermée depuis moins de 15 minutes reprend son enregistrement toute seule. */
 /** Si l'appli a été fermée depuis moins longtemps que ça, l'enregistrement reprend dans la même tournée (une pause au dépôt ne la coupe pas en deux). */
 const REPRISE_MAX_MS = 2 * 60 * 60 * 1000;
 const PAS_ECRITURE_MS = 15000;
@@ -54,31 +52,19 @@ let essai: EtatEssai | null = null;
 let enregistreur: Enregistreur | null = null;
 let ficheTrace: FicheTrace | null = null;
 /** Vrai si c'est un collègue qui conduit : celui qui tient le téléphone peut alors tout toucher. */
-let passager = false;
 /** Vrai tant que le GPS donne des positions trop floues : le message n'est dit qu'une fois par épisode. */
 let flouSignale = false;
 /** Combien de fois l'affichage de la carte a eu un raté pendant un enregistrement, sans l'arrêter. */
 let pannesCarte = 0;
 let ligne: [number, number][] = [];
-let derniere: Position | null = null;
 let horloge: number | null = null;
 let annoncesFaites = 0;
 let derniereEcriture = 0;
 let ecriture: Promise<void> = Promise.resolve();
 const enCours = () => essai !== null && essai.fin === null && enregistreur !== null;
 
-/** Vrai quand le conducteur roule : aucun bouton ne doit répondre. */
-function roule(): boolean {
-  if (guidageEnCours()) return guidageRoule();
-  return enCours() && !passager && derniere !== null && Date.now() - derniere.horodatage < 5000 && (derniere.vitesse ?? 0) > VITESSE_MAX_BOUTONS;
-}
-
-/** À mettre au début de chaque bouton : refuse le geste si le conducteur roule. */
-function refuseEnRoulant(): boolean {
-  if (!roule()) return false;
-  dire("À l'arrêt seulement : les boutons ne répondent pas quand le camion roule.");
-  return true;
-}
+// Tous les boutons répondent tout le temps, que le camion roule ou non : le téléphone passe souvent
+// aux mains d'un collègue, et l'appli ne peut pas savoir qui le tient (décision du conducteur, 31/12).
 
 // ───────── Réseau ─────────
 
@@ -113,19 +99,11 @@ function brancherCarte(c: Carte): void {
   });
 }
 
-el.bPlus.addEventListener('click', () => {
-  if (!refuseEnRoulant()) carte?.changerVue(-1);
-});
-el.bMoins.addEventListener('click', () => {
-  if (!refuseEnRoulant()) carte?.changerVue(1);
-});
-el.bTout.addEventListener('click', () => {
-  if (!refuseEnRoulant()) carte?.toutVoir();
-});
-// « Recentrer » répond toujours, même en roulant : c'est le seul bouton qui ramène à l'écran de conduite.
+el.bPlus.addEventListener('click', () => carte?.changerVue(-1));
+el.bMoins.addEventListener('click', () => carte?.changerVue(1));
+el.bTout.addEventListener('click', () => carte?.toutVoir());
 el.bRecentrer.addEventListener('click', () => carte?.recentrer());
 el.bArrets.addEventListener('click', () => {
-  if (refuseEnRoulant()) return;
   const visibles = el.bArrets.getAttribute('aria-pressed') !== 'true';
   el.bArrets.setAttribute('aria-pressed', String(visibles));
   carte?.arretsVisibles(visibles);
@@ -234,7 +212,7 @@ function majCollecte(): void {
 
 /** Un appui, un bac : note la collecte de ce côté à l'endroit où se trouve le camion. Un deuxième appui l'enlève. */
 function collecter(cote: Cote): void {
-  if (refuseEnRoulant() || !enCours() || !enregistreur) return;
+  if (!enCours() || !enregistreur) return;
   const note = enregistreur.basculerCollecte(Date.now(), cote);
   if (note === null) {
     dire('Pas encore de position : réessaie dans un instant.');
@@ -251,7 +229,7 @@ el.bDroite.addEventListener('click', () => collecter('droite'));
 
 // Marquer l'endroit où l'on est : ce que le GPS ne peut pas savoir (une marche arrière, un passage difficile…).
 el.bMarquer.addEventListener('click', async () => {
-  if (refuseEnRoulant() || !enCours() || !enregistreur) return;
+  if (!enCours() || !enregistreur) return;
   const recente = enregistreur.marqueIci(Date.now());
   const type = await choisirMarque(enregistreur.prochainTour, recente ? texteMarque(recente) : null);
   if (!type || !enregistreur) return;
@@ -411,7 +389,6 @@ function surPosition(p: Position): void {
     vitesse: p.vitesse ?? enregistreur.vitesse,
     cap: ou?.cap ?? p.cap ?? garde?.c ?? dernierPoint?.c ?? null,
   };
-  derniere = complete;
   majVitesse(complete.vitesse);
   majCollecte();
   // Le point est déjà noté. Si la carte a un raté (elle peut perdre son dessin au retour de l'arrière-plan),
@@ -419,7 +396,6 @@ function surPosition(p: Position): void {
   try {
     // Tant qu'aucune bonne position n'est arrivée, on ne dessine pas le camion au hasard.
     if (carte && (ou || !floue)) {
-      carte.verrouiller(roule());
       carte.montrerPosition(complete);
       // La rue est notée dans la trace : c'est elle qui sera annoncée quand on refera la tournée.
       if (carte.suit()) enregistreur.noterRue(p.horodatage, majPlaque(carte, suiviRue));
@@ -457,7 +433,6 @@ async function demarrer(reprise?: { essai: EtatEssai; fiche: FicheTrace }): Prom
   if (reprise) {
     essai = { ...reprise.essai, reprises: (reprise.essai.reprises ?? 0) + 1 };
     ficheTrace = reprise.fiche;
-    passager = ficheTrace.passager === true;
     const points = await journal.points(ficheTrace);
     enregistreur = Enregistreur.reprendre({
       points,
@@ -479,9 +454,8 @@ async function demarrer(reprise?: { essai: EtatEssai; fiche: FicheTrace }): Prom
     annoncesFaites = 0;
     // La voix doit partir dans le geste du toucher, avant toute attente, sinon l'iPhone la refuse.
     void annoncer(PHRASE).then(majVoix);
-    ficheTrace = await journal.creer(t, passager);
+    ficheTrace = await journal.creer(t);
   }
-  derniere = null;
   document.body.classList.add('en-route');
   dire('');
   el.rapport.hidden = true;
@@ -523,7 +497,6 @@ async function arreter(): Promise<void> {
   await ecran.relacher();
   await ecrire();
   await journal.clore(ficheTrace, t);
-  carte?.verrouiller(false);
   carte?.cacherCamion();
   document.body.classList.remove('en-route');
   el.rue.hidden = true;
@@ -534,9 +507,13 @@ async function arreter(): Promise<void> {
   el.bRecentrer.hidden = true;
   dessinerTrace();
   montrerResultat('Enregistrement terminé. Tu peux refaire cette tournée, ou envoyer la trace.');
+  // La tournée est d'office celle du jour où elle a été enregistrée ; on demande son nom et ses autres jours.
+  const fiche = ficheTrace;
+  await journal.planifier(fiche, [jourDe(fiche.debut)]);
   await afficherTraces();
   // La carte change de taille en quittant l'écran d'enregistrement : on attend qu'elle se soit redessinée.
   window.setTimeout(() => carte?.toutVoir(), 300);
+  await nommer(fiche, 'Plus tard');
 }
 
 function montrerResultat(texte: string): void {
@@ -560,13 +537,11 @@ el.bEssai.addEventListener('click', async () => {
     return;
   }
   if (!enCours()) {
-    passager = await demander('Qui conduit ?', "Si c'est toi, les boutons ne répondront qu'à l'arrêt.", 'Un collègue', 'Moi');
     el.bEssai.disabled = true;
     await demarrer().catch(() => dire("L'enregistrement n'a pas pu démarrer."));
     el.bEssai.disabled = false;
     return;
   }
-  if (refuseEnRoulant()) return;
   if (await demander("Arrêter l'enregistrement ?", 'La trace sera gardée sur le téléphone.', 'Oui, arrêter')) await arreter();
 });
 
@@ -674,9 +649,49 @@ function bouton(texte: string, classe: string, action: () => void): HTMLButtonEl
   return b;
 }
 
+const capitale = (texte: string) => (texte ? texte[0].toUpperCase() + texte.slice(1) : '');
+
+/** Demande le nom et les jours d'une tournée, puis les range. */
+async function nommer(f: FicheTrace, non: string): Promise<void> {
+  const reponse = await demanderNomEtJours('Cette tournée', f.nom ?? '', f.jours ?? [], non);
+  if (!reponse) return;
+  await journal.renommer(f, reponse.nom);
+  await journal.planifier(f, reponse.jours);
+  fichiersPrets.delete(f.id);
+  await afficherTraces();
+}
+
+/** En haut de l'accueil : la tournée prévue aujourd'hui, prête à être refaite. */
+function afficherDuJour(fiches: FicheTrace[]): void {
+  const maintenant = Date.now();
+  const jour = JOURS[jourDe(maintenant) - 1];
+  const f = tourneeDuJour(fiches, maintenant);
+  // Tant qu'aucune tournée n'a de jour, on ne montre rien : il n'y a pas encore de routine.
+  el.duJour.hidden = !fiches.some((x) => (x.jours?.length ?? 0) > 0);
+  el.duJourTitre.textContent = `Aujourd'hui, ${jour}`;
+  el.bDuJour.hidden = !f;
+  if (!f) {
+    el.duJourNom.textContent = 'Pas encore de tournée pour ce jour';
+    el.duJourDetail.textContent = `Enregistre-la une fois, puis donne-lui le ${jour}.`;
+    el.bDuJour.onclick = null;
+    return;
+  }
+  const d = new Date(f.debut);
+  el.duJourNom.textContent = f.nom ?? `Tournée du ${deux(d.getDate())}/${deux(d.getMonth() + 1)}`;
+  const bacs = nombreDeBacs(f);
+  el.duJourDetail.textContent = [
+    capitale(joursLisibles(f.jours ?? [])),
+    `environ ${tempsLisible(dureeHabituelle(dureesConnues(f)).moyenneS)}`,
+    bacs > 0 ? pluriel(bacs, 'bac') : pluriel(f.arrets.length, 'arrêt'),
+  ].join(', ');
+  el.bDuJour.onclick = () => void guider(f, false);
+}
+
 async function afficherTraces(): Promise<void> {
-  const fiches = (await journal.lister()).filter((f) => f.fin !== null);
+  // Les tournées prévues aujourd'hui viennent en premier.
+  const fiches = ordreAccueil((await journal.lister()).filter((f) => f.fin !== null), Date.now());
   el.tracesVide.hidden = fiches.length > 0;
+  afficherDuJour(fiches);
   el.listeTraces.replaceChildren(
     ...fiches.map((f) => {
       const li = document.createElement('li');
@@ -693,6 +708,8 @@ async function afficherTraces(): Promise<void> {
       const habitude = dureeHabituelle(dureesConnues(f));
       const fois = (f.passages?.length ?? 0) + 1;
       detail.textContent = [
+        // Les jours d'abord : c'est par eux qu'on reconnaît une tournée.
+        capitale(joursLisibles(f.jours ?? [])),
         f.nom ? date : '',
         fois > 1 ? `${tempsLisible(habitude.moyenneS)} en moyenne (faite ${fois} fois)` : dureeLisible((f.fin ?? f.majLe) - f.debut),
         resumeTrace(f.distance, f.arrets.length, f.demiTours.length, bacs),
@@ -708,13 +725,7 @@ async function afficherTraces(): Promise<void> {
       petits.append(
         bouton('Essayer', '', () => void guider(f, true)),
         bouton('Envoyer', '', () => void envoyerTrace(f)),
-        bouton('Renommer', '', async () => {
-          const nom = await demanderTexte('Nom de la tournée', f.nom ?? '', 'Enregistrer');
-          if (nom === null) return;
-          await journal.renommer(f, nom);
-          fichiersPrets.delete(f.id);
-          await afficherTraces();
-        }),
+        bouton('Nom et jours', '', () => void nommer(f, 'Annuler')),
         bouton('Supprimer', 'arret', async () => {
           if (!(await demander('Supprimer cette tournée ?', 'Elle sera effacée du téléphone pour de bon.', 'Oui, supprimer'))) return;
           await journal.supprimer(f);

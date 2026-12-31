@@ -601,6 +601,69 @@ main {
   font-size: 16px;
 }
 
+/* La tournée du jour : la première chose qu'on voit en ouvrant l'appli. */
+#du-jour {
+  display: grid;
+  gap: 6px;
+  padding: 16px;
+  border-radius: 22px;
+  background: var(--tableau);
+}
+
+#du-jour[hidden] {
+  display: none;
+}
+
+#du-jour-titre {
+  margin: 0;
+  color: var(--soleil);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+#du-jour-nom {
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1.15;
+}
+
+#du-jour button {
+  margin-top: 8px;
+}
+
+#du-jour button[hidden] {
+  display: none;
+}
+
+/* Les sept jours : une rangée de ronds à allumer. */
+#choix-jours {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+#choix-jours[hidden] {
+  display: none;
+}
+
+#choix-jours button {
+  min-height: 52px;
+  padding: 0;
+  border: 3px solid transparent;
+  border-radius: 14px;
+  background: var(--fond-bas);
+  box-shadow: none;
+  color: var(--discret);
+  font-size: 17px;
+  font-weight: 900;
+}
+
+#choix-jours button[aria-pressed='true'] {
+  border-color: var(--azur);
+  background: var(--azur);
+  color: #04203f;
+}
+
 /* Les chiffres : un bandeau de cases, chiffre en gros, mot dessous. */
 #instruments {
   display: grid;
@@ -929,6 +992,7 @@ body.en-route {
 
 body.en-route header,
 body.en-route #installer,
+body.en-route #du-jour,
 body.en-route #version,
 body.en-route .paire,
 body.en-route #b-carte,

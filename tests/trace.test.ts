@@ -553,24 +553,111 @@ describe('GPS qui saute ou qui tremble', () => {
     expect(plusAuNord(e)).toBeLessThan(1);
   });
 
-  it('trois positions de suite au même nouvel endroit : le camion y est vraiment, la trace reprend là-bas', () => {
+  it('le camion est vraiment ailleurs : en trois secondes au plus, la trace reprend là-bas', () => {
     const e = new Enregistreur();
     versEst(e, 0, 10);
     // Le GPS s'était égaré : la vraie route est 70 m plus au nord.
     for (let i = 11; i <= 20; i++) e.ajouter(position(T0 + i * 1000, i * 8, 70, 8));
-    expect(e.recalages).toBe(1);
-    expect(e.sauts).toBe(0);
-    // Aucune position n'est perdue : celles mises de côté ont été reprises.
-    expect(e.points.filter((p) => (p.lat - DEPART.lat) * M_PAR_DEG_LAT > 60)).toHaveLength(10);
+    // Deux positions au plus ont servi à s'en assurer ; toutes les suivantes sont dans la trace.
+    const auNord = e.points.filter((p) => (p.lat - DEPART.lat) * M_PAR_DEG_LAT > 60).length;
+    expect(auNord).toBeGreaterThanOrEqual(8);
+    expect(e.sauts + e.recalages).toBeGreaterThanOrEqual(1);
+    expect(e.sauts).toBeLessThanOrEqual(2);
     expect(distance(e.affichage!, position(0, 160, 70, 0))).toBeLessThan(1);
   });
 
-  it('après un long silence du GPS, une position lointaine est prise tout de suite', () => {
+  it('après un silence du GPS, la trace ne reprend que quand trois positions de suite sont d\'accord', () => {
     const e = new Enregistreur();
     versEst(e, 0, 10);
-    expect(e.ajouter(position(T0 + 40000, 380, 40, 8))).not.toBeNull();
+    const avant = e.points.length;
+    const ici = { ...e.affichage! };
+    // Trente secondes sans rien, puis le GPS revient 300 m plus loin.
+    expect(e.ajouter(position(T0 + 40000, 380, 40, 8))).toBeNull();
+    expect(e.ajouter(position(T0 + 41000, 388, 40, 8))).toBeNull();
+    expect(e.affichage).toEqual(ici);
+    expect(e.ajouter(position(T0 + 42000, 396, 40, 8))).not.toBeNull();
+    // Les trois sont dans la trace : rien n'est perdu.
+    expect(e.points.length).toBe(avant + 3);
+    expect(distance(e.affichage!, position(0, 396, 40, 0))).toBeLessThan(1);
     expect(e.sauts).toBe(0);
     expect(e.recalages).toBe(0);
+  });
+
+  it('après un silence, une première position fausse de 60 m est écartée (vu sur le terrain au retour dans l\'appli)', () => {
+    const e = new Enregistreur();
+    versEst(e, 0, 10);
+    // Retour dans l'appli à l'arrêt : une position à côté, puis les vraies.
+    e.ajouter(position(T0 + 40000, 140, -45, 0, null, 12));
+    for (let i = 41; i <= 46; i++) e.ajouter(position(T0 + i * 1000, 100, 0, 0, null));
+    for (let i = 47; i <= 52; i++) e.ajouter(position(T0 + i * 1000, 100 + (i - 46) * 8, 0, 8));
+    expect(e.sauts).toBe(1);
+    // Aucun point de la trace n'est au sud de la rue : le zigzag n'y est pas.
+    expect(Math.min(...e.points.map((p) => (p.lat - DEPART.lat) * M_PAR_DEG_LAT))).toBeGreaterThan(-2);
+  });
+
+  it('au tout début, une seule position ne suffit pas ; trois d\'accord, oui', () => {
+    const e = new Enregistreur();
+    expect(e.ajouter(position(T0, 0, 0, 0, null))).toBeNull();
+    expect(e.ajouter(position(T0 + 1000, 0, 0, 0, null))).toBeNull();
+    expect(e.points).toHaveLength(0);
+    expect(e.affichage).toBeNull();
+    expect(e.ajouter(position(T0 + 2000, 0, 0, 0, null))).not.toBeNull();
+    expect(e.affichage).not.toBeNull();
+  });
+
+  it('un enregistrement arrêté tout de suite garde quand même ses deux premières positions', () => {
+    const e = new Enregistreur();
+    e.ajouter(position(T0, 0, 0, 6));
+    e.ajouter(position(T0 + 1000, 6, 0, 6));
+    e.terminer(T0 + 2000);
+    expect(e.points).toHaveLength(2);
+  });
+
+  it('une position moyenne (30 m) ne sert pas tant que le GPS en donne de bonnes', () => {
+    const e = new Enregistreur();
+    versEst(e, 0, 10);
+    const avant = e.points.length;
+    e.ajouter(position(T0 + 11000, 88, 25, 8, 90, 30));
+    expect(e.points).toHaveLength(avant);
+    expect(e.rejetees).toBe(1);
+    versEst(e, 12, 14);
+    expect(plusAuNord(e)).toBeLessThan(1);
+  });
+
+  it('quand le GPS reste moyen plus de dix secondes, on s\'en sert faute de mieux', () => {
+    const e = new Enregistreur();
+    versEst(e, 0, 10);
+    const avant = e.points.length;
+    for (let i = 11; i <= 30; i++) e.ajouter(position(T0 + i * 1000, i * 8, 0, 8, 90, 35));
+    // Les dix premières secondes sont ignorées, les suivantes prises.
+    const prises = e.points.length - avant;
+    expect(prises).toBeGreaterThanOrEqual(8);
+    expect(prises).toBeLessThanOrEqual(11);
+  });
+
+  it('juste après un retour dans l\'appli, les positions moyennes sont ignorées même sans rien de mieux', () => {
+    const e = new Enregistreur();
+    versEst(e, 0, 10);
+    const avant = e.points.length;
+    for (let i = 40; i <= 45; i++) e.ajouter(position(T0 + i * 1000, 300 + i, 30, 0, null, 40));
+    expect(e.points).toHaveLength(avant);
+    for (let i = 46; i <= 48; i++) e.ajouter(position(T0 + i * 1000, 320, 0, 0, null, 6));
+    expect(e.points.length).toBe(avant + 1);
+    expect(distance(e.affichage!, position(0, 320, 0, 0))).toBeLessThan(1);
+  });
+
+  it('un arrêt en cours est clos quand le GPS se tait : au retour, le camion peut être ailleurs', () => {
+    const e = new Enregistreur();
+    versEst(e, 0, 10);
+    for (let i = 11; i <= 30; i++) e.ajouter(position(T0 + i * 1000, 80, 0, 0, null));
+    expect(e.aLArret).toBe(true);
+    // Une minute de silence ; au retour il est 40 m plus loin, encore arrêté.
+    for (let i = 90; i <= 100; i++) e.ajouter(position(T0 + i * 1000, 120, 0, 0, null));
+    expect(e.arrets[0].fin).toBeLessThanOrEqual(T0 + 30000);
+    expect(distance(e.affichage!, position(0, 120, 0, 0))).toBeLessThan(1);
+    for (let i = 101; i <= 110; i++) e.ajouter(position(T0 + i * 1000, 120 + (i - 100) * 8, 0, 8));
+    expect(e.arrets).toHaveLength(2);
+    expect(distance(e.arrets[1], position(0, 120, 0, 0))).toBeLessThan(2);
   });
 
   it('une forte accélération ou un freinage sec ne sont pas pris pour un saut', () => {
@@ -820,10 +907,33 @@ describe('position très floue au retour dans l\'appli', () => {
     expect(e.affichage).toEqual(avant);
     expect(e.points).toHaveLength(points);
     expect(e.rejetees).toBe(2);
-    // Vingt secondes plus tard, le GPS est revenu : le camion a fait 150 m entre-temps.
-    const vraie = { lat: c.lat, lon: c.lon + 150 / mParDegLon(c.lat), precision: 6, cap: 90, vitesse: 6, horodatage: c.t + 20000 };
-    expect(e.ajouter(vraie)).not.toBeNull();
-    expect(distance(e.affichage!, vraie)).toBeLessThan(1);
+    // Vingt secondes plus tard, le GPS est revenu : le camion a fait 150 m entre-temps. Trois positions d'accord, et il y est.
+    const vraie = (i: number) => ({ lat: c.lat, lon: c.lon + (150 + i * 6) / mParDegLon(c.lat), precision: 6, cap: 90, vitesse: 6, horodatage: c.t + 20000 + i * 1000 });
+    e.ajouter(vraie(0));
+    e.ajouter(vraie(1));
+    expect(e.affichage).toEqual(avant);
+    expect(e.ajouter(vraie(2))).not.toBeNull();
+    expect(distance(e.affichage!, vraie(2))).toBeLessThan(1);
     expect(e.sauts).toBe(0);
+  });
+});
+
+describe('jours d\'une tournée dans la fiche', () => {
+  it('les jours sont rangés, gardés sur le téléphone et voyagent avec le fichier', async () => {
+    const stockage = new StockageMemoire();
+    const journal = new JournalTraces(stockage);
+    const e = new Enregistreur();
+    const c = new Camion(e).rouler(30, 6, 90);
+    e.terminer(c.t);
+    const fiche = await journal.creer(T0);
+    await journal.ajouter(fiche, e.points.slice(0), e, c.t);
+    await journal.clore(fiche, c.t);
+    await journal.planifier(fiche, [4, 1, 4]);
+    expect((await new JournalTraces(stockage).lister())[0].jours).toEqual([1, 4]);
+    const copie = await new JournalTraces(new StockageMemoire()).importer((await journal.exporter(fiche)).texte);
+    expect(copie.jours).toEqual([1, 4]);
+    // Sans jour, la fiche n'en porte pas.
+    await journal.planifier(fiche, []);
+    expect((await new JournalTraces(stockage).lister())[0].jours).toBeUndefined();
   });
 });
