@@ -292,4 +292,8 @@ Contrôlé par `outils/essai-rue.mjs` (dans `npm run verifier`) et `tests/rattac
 
 Toujours attendu : le fichier de la tournée du 31/12 (« Envoyer »), pour nettoyer les zigzags et les trous et régler le correcteur de GPS sur de vraies positions.
 
+**« Je trouve pas la liste des tournées, la mienne y est pas » (8 h 33).** Cause la plus probable : le lien touché dans l'appli Claude s'ouvre dans le navigateur de cette appli, qui a sa propre mémoire, alors que la tournée est dans Safari. Pas encore confirmé par le conducteur. Vérifié de mon côté que ce n'est pas la mise à jour : `outils/essai-mise-a-jour.mjs` enregistre une tournée avec la version de 5 h (commit 499fb37), remplace le site par la nouvelle version, recharge, et retrouve la tournée avec tous ses boutons. Pour le lancer : construire l'ancienne version à part (`git worktree add /tmp/ancienne 499fb37`, `npm run build`), puis `node outils/essai-mise-a-jour.mjs /tmp/ancienne/dist dist /tmp/ville-essai.pmtiles /tmp/captures`.
+
+Au passage, l'accueil est remis dans l'ordre : la liste des tournées vient juste sous « Enregistrer une tournée » (elle était sous le pli de l'écran, derrière le conseil d'installation et les deux boutons d'essai, qui descendent tout en bas). Quand la liste est vide, le texte dit que les tournées sont rangées par navigateur.
+
 ### Étapes 2 à 7 : pas commencées

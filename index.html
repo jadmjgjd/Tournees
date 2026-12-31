@@ -89,8 +89,6 @@
     </div>
 
     <main>
-      <p id="installer" class="encart" hidden></p>
-
       <!-- La tournée prévue aujourd'hui, d'après les jours donnés à chaque tournée. -->
       <section id="du-jour" hidden>
         <p id="du-jour-titre"></p>
@@ -154,17 +152,13 @@
       <div class="boutons">
         <button id="b-carte" type="button" class="principal" hidden>Télécharger la carte</button>
         <button id="b-essai" type="button" class="principal">Enregistrer une tournée</button>
-        <div class="paire">
-          <button id="b-voix" type="button">Dire la phrase</button>
-          <button id="b-copier" type="button" disabled>Copier le résultat</button>
-        </div>
       </div>
 
       <p id="message" role="status" aria-live="polite"></p>
 
       <section id="traces">
         <h2>Mes tournées enregistrées</h2>
-        <p id="traces-vide" class="note">Aucune pour l'instant. Enregistre une tournée, ou ajoute une trace qu'on t'a envoyée.</p>
+        <p id="traces-vide" class="note">Aucune dans ce navigateur pour l'instant. Si tu en as déjà enregistré une, elle est restée là où tu l'as faite : ouvre l'appli dans Safari, pas depuis un lien dans une autre appli.</p>
         <ul id="liste-traces"></ul>
         <label class="ajout">
           Ajouter une trace reçue
@@ -172,6 +166,8 @@
         </label>
         <p class="note">Une trace contient tes positions. Elle reste sur ce téléphone tant que tu ne l'envoies pas toi-même.</p>
       </section>
+
+      <p id="installer" class="encart" hidden></p>
 
       <ul id="controles">
         <li id="c-carte" data-etat="attente">
@@ -203,6 +199,12 @@
           </div>
         </li>
       </ul>
+
+      <!-- Les essais techniques : tout en bas, loin des tournées. -->
+      <div class="paire">
+        <button id="b-voix" type="button">Dire la phrase</button>
+        <button id="b-copier" type="button" disabled>Copier le résultat</button>
+      </div>
 
       <textarea id="rapport" readonly hidden rows="10" aria-label="Résultat technique"></textarea>
       <p id="version"></p>
