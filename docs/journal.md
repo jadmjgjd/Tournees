@@ -256,4 +256,9 @@ Toujours réglé sans données réelles. Le fichier de la tournée du 31/12 cont
 
 **Batterie** : 66 % à 6 h 47, soit plutôt 20 % par heure quand il sort de l'appli pour écrire.
 
+
+**Rue à ajouter (7 h 22).** « Il y avait une rue qu'on n'a pas faite mais qu'on fait d'habitude. Je voulais l'ajouter à la main. » Premier pas : « Rue à ajouter ici » dans « Marquer ici », rappelé quand on refait la tournée. Le vrai besoin est de toucher une rue sur la carte pour l'ajouter au parcours : cela demande le réseau des rues (étape 2 du cahier des charges). À faire. Pour la rue manquée le 31/12 : demander son nom au conducteur et l'ajouter à la trace.
+
+**Constat du conducteur (7 h 18)** : « en général, quand je reviens dans l'appli, on dirait que ça bugue ; il faudrait vraiment qu'elle tourne en arrière-plan ». À traiter au point d'après-tournée : soit combler les trous avec Open GPX Tracker, soit une vraie appli iPhone.
+
 ### Étapes 2 à 7 : pas commencées

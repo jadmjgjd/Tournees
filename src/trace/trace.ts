@@ -39,6 +39,7 @@ export const TYPES_MARQUE = {
   'marche-arriere': 'Marche arrière',
   'demi-tour': 'Demi-tour ici',
   danger: 'Attention, passage difficile',
+  'rue-a-ajouter': 'Rue à ajouter ici',
   vidage: 'Vidage',
   gaz: 'Gaz',
 } as const;
