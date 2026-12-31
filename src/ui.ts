@@ -27,9 +27,12 @@ export const el = {
   bDroite: $<HTMLButtonElement>('b-droite'),
   bRecul: $<HTMLButtonElement>('b-recul'),
   annonce: $('annonce'),
+  rues: $('rues'),
+  bFinRues: $<HTMLButtonElement>('b-fin-rues'),
   duJour: $('du-jour'),
   duJourTitre: $('du-jour-titre'),
   duJourNom: $('du-jour-nom'),
+  duJourDuree: $('du-jour-duree'),
   duJourDetail: $('du-jour-detail'),
   bDuJour: $<HTMLButtonElement>('b-du-jour'),
   choixJours: $('choix-jours'),
@@ -120,36 +123,64 @@ export function demander(titre: string, texte: string, oui: string, non = 'Annul
 }
 
 /**
- * Demande le nom d'une tournée et les jours de la semaine où elle se fait (1 pour lundi… 7 pour dimanche).
- * Rend null si on remet à plus tard.
+ * Remplit la rangée de boutons de jours. `proposes` : les jours offerts au choix (les sept par défaut) ;
+ * `allumes` : ceux qui sont choisis au départ. Rend l'ensemble vivant des jours choisis.
  */
-export async function demanderNomEtJours(titre: string, nom: string, jours: number[], non = 'Annuler'): Promise<{ nom: string; jours: number[] } | null> {
-  const choisis = new Set(jours);
+function boutonsDeJours(proposes: number[], allumes: number[]): Set<number> {
+  const choisis = new Set(allumes.filter((j) => proposes.includes(j)));
+  el.choixJours.style.gridTemplateColumns = `repeat(${proposes.length}, 1fr)`;
   el.choixJours.replaceChildren(
-    ...JOURS.map((jour, i) => {
+    ...proposes.map((j) => {
+      const jour = JOURS[j - 1];
       const b = document.createElement('button');
       b.type = 'button';
-      // L, M, M, J, V, S, D : le nom entier est donné aux lecteurs d'écran.
-      b.textContent = jour[0].toUpperCase();
+      // Sept jours : L, M, M, J, V, S, D (le nom entier est donné aux lecteurs d'écran). Moins : le nom en entier.
+      b.textContent = proposes.length > 4 ? jour[0].toUpperCase() : jour[0].toUpperCase() + jour.slice(1);
       b.setAttribute('aria-label', jour);
-      b.setAttribute('aria-pressed', String(choisis.has(i + 1)));
+      b.setAttribute('aria-pressed', String(choisis.has(j)));
       b.onclick = () => {
-        if (choisis.has(i + 1)) choisis.delete(i + 1);
-        else choisis.add(i + 1);
-        b.setAttribute('aria-pressed', String(choisis.has(i + 1)));
+        if (choisis.has(j)) choisis.delete(j);
+        else choisis.add(j);
+        b.setAttribute('aria-pressed', String(choisis.has(j)));
       };
       return b;
     }),
   );
   el.choixJours.hidden = false;
+  return choisis;
+}
+
+function rangerLesJours(): void {
+  el.choixJours.hidden = true;
+  el.choixJours.replaceChildren();
+}
+
+const TOUS_LES_JOURS = [1, 2, 3, 4, 5, 6, 7];
+
+/**
+ * Demande le nom d'une tournée et les jours de la semaine où elle se fait (1 pour lundi… 7 pour dimanche).
+ * Rend null si on remet à plus tard.
+ */
+export async function demanderNomEtJours(titre: string, nom: string, jours: number[], non = 'Annuler'): Promise<{ nom: string; jours: number[] } | null> {
+  const choisis = boutonsDeJours(TOUS_LES_JOURS, jours);
   el.champ.value = nom;
   el.champ.placeholder = 'Nom de la tournée';
   el.champ.hidden = false;
   const accepte = await demander(titre, 'Son nom, et les jours où tu la fais.', 'Enregistrer', non);
   el.champ.hidden = true;
-  el.choixJours.hidden = true;
-  el.choixJours.replaceChildren();
+  rangerLesJours();
   return accepte ? { nom: el.champ.value, jours: [...choisis].sort((a, b) => a - b) } : null;
+}
+
+/**
+ * Pose une question à deux réponses, avec en plus un choix de jours parmi ceux proposés (tous allumés au départ).
+ * Rend les jours choisis si la réponse est oui, null sinon.
+ */
+export async function demanderAvecJours(titre: string, texte: string, proposes: number[], oui: string): Promise<number[] | null> {
+  const choisis = boutonsDeJours(proposes, proposes);
+  const accepte = await demander(titre, texte, oui);
+  rangerLesJours();
+  return accepte ? [...choisis].sort((a, b) => a - b) : null;
 }
 
 /**

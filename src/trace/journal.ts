@@ -108,6 +108,18 @@ export class JournalTraces {
     await this.stockage.ecrire(cleFiche(fiche.id), fiche);
   }
 
+  /** Ajoute une marque à une tournée déjà enregistrée (une rue touchée sur la carte, par exemple). */
+  async ajouterMarque(fiche: FicheTrace, marque: Marque): Promise<void> {
+    fiche.marques = [...(fiche.marques ?? []), marque].sort((a, b) => a.t - b.t);
+    await this.stockage.ecrire(cleFiche(fiche.id), fiche);
+  }
+
+  /** Enlève une marque d'une tournée déjà enregistrée. */
+  async enleverMarque(fiche: FicheTrace, marque: Marque): Promise<void> {
+    fiche.marques = (fiche.marques ?? []).filter((m) => m !== marque);
+    await this.stockage.ecrire(cleFiche(fiche.id), fiche);
+  }
+
   /** Dit quels jours de la semaine cette tournée se fait. Une liste vide enlève les jours. */
   async planifier(fiche: FicheTrace, jours: number[]): Promise<void> {
     const propres = joursPropres(jours);
@@ -212,6 +224,7 @@ export class JournalTraces {
       const type: TypeMarque = typeof m.type === 'string' && Object.hasOwn(TYPES_MARQUE, m.type) ? (m.type as TypeMarque) : 'autre';
       const cap = nombre(m.cap, 0, 360);
       const numero = nombre(m.numero, 1, 20);
+      const joursMarque = joursPropres(m.jours);
       marques.push({
         t,
         lat,
@@ -219,6 +232,7 @@ export class JournalTraces {
         type,
         ...(cap !== null ? { cap: Math.round(cap) } : {}),
         ...(type === 'fin-tour' && numero !== null ? { numero: Math.round(numero) } : {}),
+        ...(joursMarque.length > 0 ? { jours: joursMarque } : {}),
         ...(typeof m.note === 'string' && m.note.trim() ? { note: m.note.trim().slice(0, 60) } : {}),
       });
     }
@@ -323,6 +337,7 @@ export class JournalTraces {
         type: m.type,
         ...(m.cap !== undefined ? { cap: m.cap } : {}),
         ...(m.numero !== undefined ? { numero: m.numero } : {}),
+        ...(m.jours && m.jours.length > 0 ? { jours: m.jours } : {}),
         ...(m.note ? { note: m.note } : {}),
       })),
       ...(fiche.jours && fiche.jours.length > 0 ? { jours: fiche.jours } : {}),

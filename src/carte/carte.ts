@@ -9,6 +9,7 @@ import { layers, namedFlavor } from '@protomaps/basemaps';
 import type { Position } from '../services/position';
 import { creerGlisse, ecartSigne } from './glisse';
 import { choisirRue, genreDeRoute, type RueTrouvee, type Troncon } from './rue';
+import { carreAutour, type RueAjoutee } from '../trace/rattachement';
 
 maplibregl.setWorkerUrl(new URL(urlCalcul, document.baseURI).href);
 
@@ -287,6 +288,15 @@ export interface Carte {
   montrerMarques(marques: { lat: number; lon: number; texte: string }[]): void;
   /** Dessine un bac à chacun de ces endroits. */
   montrerBacs(bacs: { lat: number; lon: number }[]): void;
+  /** Surligne les rues qu'on a ajoutées à la tournée à la main : celle de ce nom, autour de l'endroit touché. */
+  montrerRuesAjoutees(rues: RueAjoutee[]): void;
+  /**
+   * Pour ajouter une rue en la touchant : tant qu'un rappel est donné, chaque toucher l'appelle avec la rue touchée,
+   * null s'il n'y a pas de rue sous le doigt, ou 'approche' si la carte était vue de trop loin pour viser une rue :
+   * elle vient alors de se rapprocher de l'endroit touché, et c'est le toucher suivant qui choisira.
+   * Passer null pour revenir à la carte ordinaire.
+   */
+  surRueTouchee(rappel: ((rue: RueTouchee | null | 'approche') => void) | null): void;
   /** Pose une flèche blanche sur le prochain virage. Passer null pour l'enlever. */
   montrerVirage(ligne: [number, number][] | null): void;
   arretsVisibles(visible: boolean): void;
@@ -304,6 +314,25 @@ export interface Carte {
   rue(): RueTrouvee | null;
   /** Résout quand la carte a fini de dessiner ce qu'elle a à l'écran. */
   prete(): Promise<void>;
+}
+
+/** Le nom d'une route tel que la carte le porte, en français d'abord. */
+const NOM_DE_RUE: maplibregl.ExpressionSpecification = ['coalesce', ['get', 'name:fr'], ['get', 'name'], ''];
+/** Une rue ajoutée est surlignée jusqu'à cette distance (m) de l'endroit touché : pas la rue du même nom dans la commune d'à côté. */
+const RAYON_RUE_AJOUTEE = 1200;
+
+/** Sous ce zoom, on ne choisit pas une rue du doigt : un premier toucher rapproche la carte à ZOOM_APPROCHE. */
+const ZOOM_POUR_VISER = 15.5;
+const ZOOM_APPROCHE = 16.5;
+
+/** Une rue touchée du doigt sur la carte. */
+export interface RueTouchee {
+  nom: string | null;
+  /** L'endroit touché. */
+  lat: number;
+  lon: number;
+  /** Les sommets de toute la rue (tous ses morceaux visibles qui portent ce nom), en [longitude, latitude]. */
+  sommets: [number, number][];
 }
 
 export async function creerCarte(conteneur: HTMLElement, source: Source): Promise<Carte> {
@@ -362,6 +391,8 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
   let virage: [number, number][] | null = null;
   let marques: { lat: number; lon: number; texte: string }[] = [];
   let bacs: { lat: number; lon: number }[] = [];
+  let ruesAjoutees: RueAjoutee[] = [];
+  let rappelRue: ((rue: RueTouchee | null | 'approche') => void) | null = null;
   let chargee = false;
   let arretsAffiches = true;
   let rappelArret: ((a: { debut: number; fin: number }) => void) | null = null;
@@ -379,6 +410,53 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
         geometry: { type: 'Point' as const, coordinates: [a.lon, a.lat] },
       })),
     });
+  };
+  const nomDe = (f: { properties: Record<string, unknown> }): string | null => {
+    const nom = f.properties['name:fr'] ?? f.properties.name ?? null;
+    return typeof nom === 'string' && nom.trim() !== '' ? nom : null;
+  };
+  const lignesDe = (f: maplibregl.MapGeoJSONFeature): [number, number][][] => {
+    const g = f.geometry;
+    return (g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : []) as [number, number][][];
+  };
+  /** Le filtre qui ne garde, parmi les routes de la carte, que les rues ajoutées à la main. */
+  const filtreRuesAjoutees = (): maplibregl.FilterSpecification => {
+    if (ruesAjoutees.length === 0) return ['in', NOM_DE_RUE, ['literal', []]];
+    // Le nom ne suffit pas : on ne garde que la rue de ce nom autour de l'endroit touché.
+    return ['any', ...ruesAjoutees.map((r) => ['all', ['==', NOM_DE_RUE, r.nom], ['within', carreAutour(r, RAYON_RUE_AJOUTEE)]])] as unknown as maplibregl.FilterSpecification;
+  };
+  const dessinerRuesAjoutees = () => {
+    carte.setFilter('rues-ajoutees', filtreRuesAjoutees());
+    // Combien de morceaux de rue sont surlignés à l'écran, lisible de l'extérieur : sert aux essais automatiques.
+    void carte.once('idle').then(() => {
+      conteneur.dataset.ruesSurlignees = String(carte.queryRenderedFeatures({ layers: ['rues-ajoutees'] }).length);
+    });
+  };
+  /** La rue sous le doigt : la plus proche du toucher, à une vingtaine de pixels près. */
+  const rueTouchee = (e: maplibregl.MapMouseEvent): RueTouchee | null => {
+    const marge = 22;
+    const proches = carte.queryRenderedFeatures(
+      [
+        [e.point.x - marge, e.point.y - marge],
+        [e.point.x + marge, e.point.y + marge],
+      ],
+      { layers: couchesRoutes },
+    );
+    const ici = { lat: e.lngLat.lat, lon: e.lngLat.lng };
+    // La marge en mètres : ce que valent ces pixels au zoom où l'on est.
+    const metresParPixel = (78271.5 * Math.cos((ici.lat * Math.PI) / 180)) / 2 ** carte.getZoom();
+    const troncons: Troncon[] = proches.flatMap((f) => lignesDe(f).map((coords) => ({ nom: nomDe(f), genre: '', sensUnique: false, coords })));
+    // À distance égale, une rue qui a un nom passe avant un bout de voie sans nom.
+    const trouvee = choisirRue(troncons.filter((t) => t.nom !== null), ici, null, marge * metresParPixel) ?? choisirRue(troncons, ici, null, marge * metresParPixel);
+    if (!trouvee) return null;
+    // Toute la rue : tous ses morceaux connus de la carte autour d'ici, même hors de l'écran, qui portent ce nom.
+    // Sans nom, seulement ce qui est sous le doigt.
+    const morceaux = trouvee.nom === null ? proches.filter((f) => nomDe(f) === null) : carte.querySourceFeatures('fond', { sourceLayer: 'roads', filter: ['==', NOM_DE_RUE, trouvee.nom] });
+    // Pas plus loin que le surlignage : la rue du même nom dans la commune d'à côté n'est pas celle-ci.
+    const dLat = RAYON_RUE_AJOUTEE / 111195;
+    const dLon = dLat / Math.cos((ici.lat * Math.PI) / 180);
+    const sommets = morceaux.flatMap((f) => lignesDe(f as maplibregl.MapGeoJSONFeature).flat()).filter(([lon, lat]) => Math.abs(lat - ici.lat) < dLat && Math.abs(lon - ici.lon) < dLon);
+    return { nom: trouvee.nom, lat: ici.lat, lon: ici.lon, sommets };
   };
   const dessinerBacs = () => {
     sourceDe('bacs')?.setData({
@@ -459,6 +537,21 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
         'icon-ignore-placement': true,
       },
     });
+    // Les rues ajoutées à la main : un liseré jaune en pointillés sur toute la rue, sous le trajet.
+    carte.addLayer({
+      id: 'rues-ajoutees',
+      type: 'line',
+      source: 'fond',
+      'source-layer': 'roads',
+      filter: filtreRuesAjoutees(),
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': '#ffc53d',
+        'line-width': ['interpolate', ['exponential', 1.6], ['zoom'], 12, 3, 16, 7, 19, 16],
+        'line-dasharray': [1.2, 1.2],
+        'line-opacity': 0.95,
+      },
+    }, 'parcours-bord');
     // Les arrêts repérés tout seuls : un simple rond clair. Un arrêt peut être un bac, un feu rouge ou un bouchon :
     // l'appli ne le sait pas, elle ne prétend donc rien.
     const visibilite = arretsAffiches ? ('visible' as const) : ('none' as const);
@@ -527,6 +620,18 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
     });
     // Zone de toucher large autour de chaque arrêt : un doigt n'est pas une souris.
     carte.on('click', (e) => {
+      // En mode « ajouter une rue », un toucher désigne une rue et rien d'autre.
+      if (rappelRue) {
+        // Vue de trop loin, les rues se touchent presque : le doigt en couvrirait plusieurs. On se rapproche d'abord.
+        if (carte.getZoom() < ZOOM_POUR_VISER) {
+          derniereAction = Date.now();
+          carte.easeTo({ center: e.lngLat, zoom: ZOOM_APPROCHE, bearing: 0, pitch: 0, duration: 500 });
+          rappelRue('approche');
+          return;
+        }
+        rappelRue(rueTouchee(e));
+        return;
+      }
       const marge = 20;
       const touches = carte.queryRenderedFeatures(
         [
@@ -743,6 +848,14 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
     montrerBacs(liste) {
       bacs = liste;
       if (chargee) dessinerBacs();
+    },
+    montrerRuesAjoutees(rues) {
+      ruesAjoutees = rues;
+      if (chargee) dessinerRuesAjoutees();
+    },
+    surRueTouchee(rappel) {
+      rappelRue = rappel;
+      conteneur.classList.toggle('choix-rue', rappel !== null);
     },
     montrerVirage(ligne) {
       virage = ligne;

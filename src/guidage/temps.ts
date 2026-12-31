@@ -89,6 +89,15 @@ export function tempsLisible(secondes: number): string {
   return minutes >= 60 ? `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}` : `${minutes} min`;
 }
 
+/**
+ * Une durée annoncée d'avance, « environ » : arrondie aux cinq minutes dès qu'elle dépasse vingt minutes.
+ * Dire « environ 2 h 43 » n'a pas de sens ; « environ 2 h 45 », si.
+ */
+export function dureeRonde(secondes: number): string {
+  const minutes = Math.max(0, secondes / 60);
+  return tempsLisible((minutes >= 20 ? Math.round(minutes / 5) * 5 : Math.round(minutes)) * 60);
+}
+
 /** Sous ce retard ou cette avance (s), on est à l'heure : inutile d'affoler pour un feu rouge. */
 const TOLERANCE_S = 120;
 

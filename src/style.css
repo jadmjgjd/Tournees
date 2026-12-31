@@ -635,6 +635,39 @@ main {
   display: none;
 }
 
+/* Le nom de la tournée, et en face le temps qu'elle prend d'habitude. */
+.entete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.entete strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.entete .duree {
+  flex: none;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--fond-bas);
+  color: var(--azur);
+  font-size: 16px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.entete .duree:empty {
+  display: none;
+}
+
+#liste-traces li > div:first-child {
+  display: grid;
+  gap: 6px;
+}
+
 /* Les sept jours : une rangée de ronds à allumer. */
 #choix-jours {
   display: grid;
@@ -1143,6 +1176,39 @@ body.en-route #b-essai {
 /* En route, les messages passent par la bulle posée sur la carte, jamais par ici. */
 body.en-route #message {
   display: none;
+}
+
+/* Ajouter une rue : la carte en grand, une consigne et le bouton « Terminé ». Rien d'autre. */
+#rues {
+  display: grid;
+  gap: 10px;
+}
+
+#rues[hidden] {
+  display: none;
+}
+
+#rues-consigne {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+body.choix-rue #instruments,
+body.choix-rue #collecte,
+body.choix-rue #controles,
+body.choix-rue .boutons {
+  display: none;
+}
+
+/* La main sur la carte dit qu'on peut toucher une rue. */
+#carte.choix-rue canvas {
+  cursor: pointer;
+}
+
+/* Dans la liste des tournées : un bouton qui prend toute la largeur. */
+#liste-traces .grille button.large {
+  grid-column: 1 / -1;
 }
 
 /* En guidage, les vérifications techniques n'ont pas leur place : seul le chemin compte. */

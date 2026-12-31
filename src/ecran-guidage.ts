@@ -11,7 +11,9 @@ import type { ServiceEcran } from './services/ecran';
 import type { Position, ServicePosition } from './services/position';
 import type { ServiceVoix } from './services/voix';
 import { dureesConnues, type FicheTrace, type JournalTraces } from './trace/journal';
-import { capVers, distanceLisible, precisionLisible, tropFloue } from './trace/trace';
+import { valableLeJour } from './trace/jours';
+import { ruesAjoutees } from './trace/rattachement';
+import { capVers, distance, distanceLisible, precisionLisible, tropFloue } from './trace/trace';
 import { demander, dire, el, fleche, heure, majInstruments, majPlaque, majVitesse } from './ui';
 
 /** La voix annonce un virage à ces distances (m), une fois chacune. */
@@ -46,6 +48,8 @@ interface GuidageActif {
   flou: boolean;
   /** Le temps passé, le temps qui reste et le retard sur l'habitude. */
   temps: SuiviTemps;
+  /** Les rues ajoutées à la main qu'on fait aujourd'hui : en y allant, on sort du parcours, et c'est voulu. */
+  ruesAFaire: { lat: number; lon: number }[];
   fiche: FicheTrace;
   dep: Dependances;
 }
@@ -99,7 +103,10 @@ function afficherConsigne(a: GuidageActif, e: EtatGuidage): void {
     el.consigneFleche.innerHTML = fleche('droit');
     el.consigneFleche.style.transform = `rotate(${Math.round(angle)}deg)`;
     el.consigneDistance.textContent = e.retour ? distanceLisible(e.retour.distance) : '';
-    el.consigneRue.textContent = e.horsParcours ? 'Reviens sur le parcours' : 'Va au départ de la tournée';
+    // Sorti du parcours tout près d'une rue ajoutée à la main : c'est qu'on est en train de la faire.
+    const ici = a.derniere;
+    const dansRueAjoutee = e.horsParcours && ici !== null && a.ruesAFaire.some((r) => distance(r, ici) < 400);
+    el.consigneRue.textContent = dansRueAjoutee ? 'Rue ajoutée : fais-la, puis reviens' : e.horsParcours ? 'Reviens sur le parcours' : 'Va au départ de la tournée';
     return;
   }
   c.dataset.etat = 'virage';
@@ -208,7 +215,9 @@ function surPosition(p: Position): void {
 export async function lancerGuidage(fiche: FicheTrace, essai: boolean, dep: Dependances): Promise<boolean> {
   if (actif) return false;
   const points = await dep.journal.points(fiche);
-  const parcours = construireParcours(points, fiche.arrets, fiche.rues ?? [], fiche.marques ?? []);
+  // Une rue qu'on ne fait que le lundi n'est rappelée que le lundi.
+  const marquesDuJour = (fiche.marques ?? []).filter((m) => valableLeJour(m, Date.now()));
+  const parcours = construireParcours(points, fiche.arrets, fiche.rues ?? [], marquesDuJour);
   if (parcours.points.length < 2 || parcours.longueur < 50) {
     dire('Cette trace est trop courte pour être refaite.');
     return false;
@@ -231,6 +240,7 @@ export async function lancerGuidage(fiche: FicheTrace, essai: boolean, dep: Depe
     virageMontre: null,
     flou: false,
     temps,
+    ruesAFaire: marquesDuJour.filter((m) => m.type === 'rue-a-ajouter').map((m) => ({ lat: m.lat, lon: m.lon })),
     fiche,
     dep,
   };
@@ -259,6 +269,7 @@ export async function lancerGuidage(fiche: FicheTrace, essai: boolean, dep: Depe
     carte.montrerTrace([], parcours.arrets);
     carte.montrerMarques(parcours.marques);
     carte.montrerBacs(parcours.bacs.flatMap((b) => b.places));
+    carte.montrerRuesAjoutees(ruesAjoutees(marquesDuJour));
     carte.recentrer();
   }
   if (!essai) void dep.ecran.garderAllume();

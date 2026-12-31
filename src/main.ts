@@ -12,19 +12,20 @@ import '@fontsource/nunito/latin-800.css';
 import '@fontsource/nunito/latin-900.css';
 import './style.css';
 import { chargerCarte, infoServeur, telechargerCarte, type FicheCarte } from './carte/archive';
-import { creerCarte, type Carte } from './carte/carte';
+import { creerCarte, type Carte, type RueTouchee } from './carte/carte';
 import { SuiviRue } from './carte/rue';
 import { guidageEnCours, lancerGuidage, quitterGuidage, type Dependances } from './ecran-guidage';
 import { bilan, decrireAppareil, noterPosition, noterReseau, noterVisibilite, nouvelEssai, rapport, terminer, type Contexte, type EtatEssai } from './essai';
 import { EcranNavigateur } from './services/ecran';
-import { dureeHabituelle, tempsLisible } from './guidage/temps';
-import { JOURS, jourDe, joursLisibles, ordreAccueil, tourneeDuJour } from './trace/jours';
+import { dureeHabituelle, dureeRonde } from './guidage/temps';
+import { JOURS, jourDe, joursLisibles, ordreAccueil, tourneeDuJour, valableLeJour } from './trace/jours';
+import { marqueDeRue, ruesAjoutees } from './trace/rattachement';
 import { PositionNavigateur, type ErreurPosition, type Position } from './services/position';
 import { StockageIndexedDB } from './services/stockage';
 import { VoixNavigateur, type EtatVoix } from './services/voix';
 import { dureesConnues, JournalTraces, type FicheTrace } from './trace/journal';
-import { Enregistreur, distanceLisible, dureeLisible, estCollecte, placeDuBac, precisionLisible, texteMarque, tropFloue, type Cote, type TypeMarque } from './trace/trace';
-import { choisirMarque, chrono, demander, demanderNomEtJours, deux, dire, el, heure, installee, majInstruments, majPlaque, majVitesse, mo, pluriel, resumeTrace, version, voyant } from './ui';
+import { Enregistreur, distanceLisible, estCollecte, placeDuBac, precisionLisible, texteMarque, tropFloue, type Cote, type TypeMarque, distance, type PointTrace } from './trace/trace';
+import { choisirMarque, chrono, demander, demanderAvecJours, demanderNomEtJours, deux, dire, el, heure, installee, majInstruments, majPlaque, majVitesse, mo, pluriel, resumeTrace, version, voyant } from './ui';
 
 const NOM_CARTE = 'grenoble';
 const URL_CARTE: string = import.meta.env.VITE_CARTE_URL ?? 'carte/grenoble.pmtiles';
@@ -200,6 +201,7 @@ function dessinerTrace(): void {
   carte?.montrerTrace(ligne, source?.arrets ?? []);
   // Les bacs sont dessinés du côté où ils ont été marqués ; les autres marques gardent leur fanion et leur étiquette.
   carte?.montrerBacs(marques.filter(estCollecte).map(placeDuBac));
+  carte?.montrerRuesAjoutees(ruesAjoutees(marques));
   carte?.montrerMarques(marques.filter((m) => !estCollecte(m)).map((m) => ({ lat: m.lat, lon: m.lon, texte: texteMarque(m) })));
 }
 
@@ -666,6 +668,95 @@ function bouton(texte: string, classe: string, action: () => void): HTMLButtonEl
 
 const capitale = (texte: string) => (texte ? texte[0].toUpperCase() + texte.slice(1) : '');
 
+// ── Ajouter une rue à une tournée déjà enregistrée, en la touchant sur la carte ──
+
+/** La tournée à laquelle on est en train d'ajouter des rues, avec ses points pour savoir où les rattacher. */
+let tourneeARues: { fiche: FicheTrace; points: PointTrace[] } | null = null;
+
+/** Ouvre la carte en grand sur une tournée : chaque rue touchée lui est ajoutée, ou enlevée si elle y est déjà. */
+async function ajouterRues(f: FicheTrace): Promise<void> {
+  if (enCours() || guidageEnCours()) {
+    dire("Arrête d'abord l'enregistrement ou le guidage en cours.");
+    return;
+  }
+  if (!carte) {
+    dire("Télécharge d'abord la carte.");
+    return;
+  }
+  const points = await journal.points(f);
+  tourneeARues = { fiche: f, points };
+  // La carte montre cette tournée-là.
+  ficheTrace = f;
+  enregistreur = null;
+  ligne = points.map((p) => [p.lon, p.lat] as [number, number]);
+  document.body.classList.add('en-route', 'choix-rue');
+  el.rues.hidden = false;
+  el.ficheArret.hidden = true;
+  window.scrollTo({ top: 0 });
+  dessinerTrace();
+  carte.surRueTouchee((rue) => void surRueTouchee(rue));
+  // La carte change de taille en passant en grand : on attend qu'elle se soit redessinée.
+  window.setTimeout(() => carte?.toutVoir(), 300);
+}
+
+async function surRueTouchee(rue: RueTouchee | null | 'approche'): Promise<void> {
+  const t = tourneeARues;
+  if (!t) return;
+  if (rue === 'approche') {
+    dire('Voilà de plus près. Touche maintenant la rue à ajouter.');
+    return;
+  }
+  if (!rue) {
+    dire('Pas de rue sous ton doigt. Touche la rue elle-même.');
+    return;
+  }
+  const nom = rue.nom ?? 'cette voie sans nom';
+  // Déjà ajoutée ? La même rue par son nom ; une voie sans nom, si on retouche au même endroit.
+  const deja = (t.fiche.marques ?? []).find((m) => m.type === 'rue-a-ajouter' && (rue.nom ? m.note === rue.nom : !m.note && distance(m, rue) < 40));
+  if (deja) {
+    if (!(await demander(`Enlever ${rue.nom ? `« ${rue.nom} »` : nom} ?`, 'Elle ne sera plus rappelée dans cette tournée.', 'Oui, enlever'))) return;
+    await journal.enleverMarque(t.fiche, deja);
+    dire(`${capitale(nom)} : enlevée.`);
+  } else {
+    if (!marqueDeRue(t.points, rue)) {
+      dire('Cette rue est trop loin de la tournée pour y être ajoutée.');
+      return;
+    }
+    const titre = `Ajouter ${rue.nom ? `« ${rue.nom} »` : nom} ?`;
+    // Une tournée faite plusieurs jours peut avoir une rue de plus certains jours seulement : on demande lesquels.
+    const joursTournee = t.fiche.jours ?? [];
+    let jours: number[] = [];
+    if (joursTournee.length > 1) {
+      const choisis = await demanderAvecJours(titre, 'Elle sera rappelée quand tu passeras à côté. Éteins les jours où vous ne la faites pas.', joursTournee, 'Oui, ajouter');
+      if (!choisis) return;
+      if (choisis.length === 0) {
+        dire('Aucun jour choisi : la rue n\'est pas ajoutée.');
+        return;
+      }
+      // Tous les jours de la tournée : inutile de les noter, elle vaut toujours.
+      jours = choisis.length === joursTournee.length ? [] : choisis;
+    } else if (!(await demander(titre, 'Elle sera surlignée et rappelée quand tu passeras à côté en refaisant la tournée.', 'Oui, ajouter'))) {
+      return;
+    }
+    const marque = marqueDeRue(t.points, rue, jours);
+    if (!marque) return;
+    await journal.ajouterMarque(t.fiche, marque);
+    dire(`${capitale(nom)} : ajoutée${jours.length > 0 ? ` pour le ${joursLisibles(jours)}` : ''}.`);
+  }
+  fichiersPrets.delete(t.fiche.id);
+  dessinerTrace();
+}
+
+el.bFinRues.addEventListener('click', async () => {
+  carte?.surRueTouchee(null);
+  tourneeARues = null;
+  document.body.classList.remove('en-route', 'choix-rue');
+  el.rues.hidden = true;
+  dire('');
+  await afficherTraces();
+  window.setTimeout(() => carte?.toutVoir(), 300);
+});
+
 /** Demande le nom et les jours d'une tournée, puis les range. */
 async function nommer(f: FicheTrace, non: string): Promise<void> {
   const reponse = await demanderNomEtJours('Cette tournée', f.nom ?? '', f.jours ?? [], non);
@@ -677,6 +768,31 @@ async function nommer(f: FicheTrace, non: string): Promise<void> {
 }
 
 /** En haut de l'accueil : la tournée prévue aujourd'hui, prête à être refaite. */
+/** Le temps qu'une tournée prend d'habitude, dit d'avance : la moyenne de toutes les fois où elle a été faite. */
+const dureeAnnoncee = (f: FicheTrace) => `Environ ${dureeRonde(dureeHabituelle(dureesConnues(f)).moyenneS)}`;
+
+/** Ce qu'il y a dans une tournée, en quelques mots. `t` : le moment où on la regarde, pour les rues de certains jours. */
+function detailsTournee(f: FicheTrace, t: number, avecDate: boolean): string {
+  const d = new Date(f.debut);
+  const bacs = nombreDeBacs(f);
+  const rues = (f.marques ?? []).filter((m) => m.type === 'rue-a-ajouter');
+  const ruesDuJour = rues.filter((m) => valableLeJour(m, t)).length;
+  const marques = (f.marques?.length ?? 0) - bacs - rues.length;
+  const fois = (f.passages?.length ?? 0) + 1;
+  return [
+    // Les jours d'abord : c'est par eux qu'on reconnaît une tournée.
+    capitale(joursLisibles(f.jours ?? [])),
+    avecDate && f.nom ? `enregistrée le ${deux(d.getDate())}/${deux(d.getMonth() + 1)} à ${heure(f.debut)}` : '',
+    fois > 1 ? `faite ${fois} fois` : '',
+    resumeTrace(f.distance, f.arrets.length, f.demiTours.length, bacs),
+    // En liste : toutes les rues ajoutées. Pour la tournée du jour : celles qu'on fait aujourd'hui.
+    avecDate ? (rues.length > 1 ? `${rues.length} rues ajoutées` : rues.length === 1 ? '1 rue ajoutée' : '') : ruesDuJour > 1 ? `${ruesDuJour} rues en plus aujourd'hui` : ruesDuJour === 1 ? "1 rue en plus aujourd'hui" : '',
+    marques > 0 ? pluriel(marques, 'marque') : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
 function afficherDuJour(fiches: FicheTrace[]): void {
   const maintenant = Date.now();
   const jour = JOURS[jourDe(maintenant) - 1];
@@ -687,18 +803,15 @@ function afficherDuJour(fiches: FicheTrace[]): void {
   el.bDuJour.hidden = !f;
   if (!f) {
     el.duJourNom.textContent = 'Pas encore de tournée pour ce jour';
+    el.duJourDuree.textContent = '';
     el.duJourDetail.textContent = `Enregistre-la une fois, puis donne-lui le ${jour}.`;
     el.bDuJour.onclick = null;
     return;
   }
   const d = new Date(f.debut);
   el.duJourNom.textContent = f.nom ?? `Tournée du ${deux(d.getDate())}/${deux(d.getMonth() + 1)}`;
-  const bacs = nombreDeBacs(f);
-  el.duJourDetail.textContent = [
-    capitale(joursLisibles(f.jours ?? [])),
-    `environ ${tempsLisible(dureeHabituelle(dureesConnues(f)).moyenneS)}`,
-    bacs > 0 ? pluriel(bacs, 'bac') : pluriel(f.arrets.length, 'arrêt'),
-  ].join(', ');
+  el.duJourDuree.textContent = dureeAnnoncee(f);
+  el.duJourDetail.textContent = detailsTournee(f, maintenant, false);
   el.bDuJour.onclick = () => void guider(f, false);
 }
 
@@ -711,28 +824,20 @@ async function afficherTraces(): Promise<void> {
     ...fiches.map((f) => {
       const li = document.createElement('li');
       const texte = document.createElement('div');
+      const entete = document.createElement('div');
+      entete.className = 'entete';
       const titre = document.createElement('strong');
       const d = new Date(f.debut);
-      const date = `${deux(d.getDate())}/${deux(d.getMonth() + 1)} à ${heure(f.debut)}`;
-      titre.textContent = f.nom ?? date;
+      titre.textContent = f.nom ?? `${deux(d.getDate())}/${deux(d.getMonth() + 1)} à ${heure(f.debut)}`;
+      // En face du nom : le temps qu'elle prend d'habitude.
+      const duree = document.createElement('span');
+      duree.className = 'duree';
+      duree.textContent = dureeAnnoncee(f);
+      entete.append(titre, duree);
       const detail = document.createElement('span');
       detail.className = 'detail';
-      const bacs = nombreDeBacs(f);
-      const marques = (f.marques?.length ?? 0) - bacs;
-      // La durée : celle de l'enregistrement, puis la durée habituelle dès que la tournée a été refaite.
-      const habitude = dureeHabituelle(dureesConnues(f));
-      const fois = (f.passages?.length ?? 0) + 1;
-      detail.textContent = [
-        // Les jours d'abord : c'est par eux qu'on reconnaît une tournée.
-        capitale(joursLisibles(f.jours ?? [])),
-        f.nom ? date : '',
-        fois > 1 ? `${tempsLisible(habitude.moyenneS)} en moyenne (faite ${fois} fois)` : dureeLisible((f.fin ?? f.majLe) - f.debut),
-        resumeTrace(f.distance, f.arrets.length, f.demiTours.length, bacs),
-        marques > 0 ? pluriel(marques, 'marque') : '',
-      ]
-        .filter(Boolean)
-        .join(', ');
-      texte.append(titre, detail);
+      detail.textContent = detailsTournee(f, Date.now(), true);
+      texte.append(entete, detail);
 
       const refaire = bouton('Refaire cette tournée', 'principal', () => void guider(f, false));
       const petits = document.createElement('div');
@@ -741,7 +846,8 @@ async function afficherTraces(): Promise<void> {
         bouton('Essayer', '', () => void guider(f, true)),
         bouton('Envoyer', '', () => void envoyerTrace(f)),
         bouton('Nom et jours', '', () => void nommer(f, 'Annuler')),
-        bouton('Supprimer', 'arret', async () => {
+        bouton('Ajouter une rue', '', () => void ajouterRues(f)),
+        bouton('Supprimer', 'arret large', async () => {
           if (!(await demander('Supprimer cette tournée ?', 'Elle sera effacée du téléphone pour de bon.', 'Oui, supprimer'))) return;
           await journal.supprimer(f);
           fichiersPrets.delete(f.id);

@@ -23,6 +23,11 @@ export function joursLisibles(jours: number[]): string {
   return `${noms.slice(0, -1).join(', ')} et ${noms[noms.length - 1]}`;
 }
 
+/** Vrai si une chose qui ne vaut que certains jours vaut à cet instant. Sans jours donnés, elle vaut toujours. */
+export function valableLeJour(element: { jours?: number[] }, t: number): boolean {
+  return !element.jours || element.jours.length === 0 || element.jours.includes(jourDe(t));
+}
+
 /**
  * La tournée à faire un jour donné : celle qui est prévue ce jour de la semaine.
  * S'il y en a plusieurs (elle a été réenregistrée), la plus récente.

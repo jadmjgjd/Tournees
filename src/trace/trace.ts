@@ -6,6 +6,7 @@
 // points bruts, sans avoir à refaire la tournée.
 
 import type { Position } from '../services/position';
+import { joursLisibles } from './jours';
 
 /** Un point gardé : heure (ms), latitude, longitude, précision (m), vitesse (m/s), cap (degrés). */
 export interface PointTrace {
@@ -69,6 +70,11 @@ export interface Marque {
   cap?: number;
   /** Pour une fin de tour : laquelle (1 pour le premier tour, 2 pour le deuxième…). */
   numero?: number;
+  /**
+   * Les jours de la semaine où cette marque compte (1 pour lundi… 7 pour dimanche). Absent : tous les jours.
+   * Sert aux rues qu'on ne fait que certains jours : la même tournée, avec une rue de plus le lundi.
+   */
+  jours?: number[];
   /** Un mot libre, pour les marques venues d'une autre appli. */
   note?: string;
 }
@@ -99,8 +105,10 @@ export const rang = (n: number) => (n === 1 ? '1er' : `${n}e`);
 /** « Fin du 1er tour » : le camion est plein, on part vider. */
 export const texteFinTour = (numero: number) => `Fin du ${rang(numero)} tour`;
 
-export function texteMarque(m: { type: TypeMarque; note?: string; numero?: number }): string {
+export function texteMarque(m: { type: TypeMarque; note?: string; numero?: number; jours?: number[] }): string {
   if (m.type === 'fin-tour') return texteFinTour(m.numero ?? 1);
+  // Une rue ajoutée en la touchant sur la carte porte son nom, et les jours où on la fait si ce n'est pas tous.
+  if (m.type === 'rue-a-ajouter' && m.note) return `Rue à ajouter : ${m.note}${m.jours?.length ? ` (${joursLisibles(m.jours)})` : ''}`;
   return m.type === 'autre' ? m.note || 'Repère' : TYPES_MARQUE[m.type];
 }
 

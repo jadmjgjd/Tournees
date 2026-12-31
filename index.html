@@ -94,7 +94,10 @@
       <!-- La tournée prévue aujourd'hui, d'après les jours donnés à chaque tournée. -->
       <section id="du-jour" hidden>
         <p id="du-jour-titre"></p>
-        <strong id="du-jour-nom"></strong>
+        <div class="entete">
+          <strong id="du-jour-nom"></strong>
+          <span id="du-jour-duree" class="duree"></span>
+        </div>
         <span id="du-jour-detail" class="detail"></span>
         <button id="b-du-jour" type="button" class="principal">Refaire la tournée du jour</button>
       </section>
@@ -141,6 +144,12 @@
           <span>Bac à droite</span>
         </button>
       </div>
+
+      <!-- Pour ajouter une rue à une tournée : la carte en grand, on touche la rue, puis « Terminé ». -->
+      <section id="rues" hidden>
+        <p id="rues-consigne">Touche sur la carte la rue à ajouter.</p>
+        <button id="b-fin-rues" type="button" class="principal">Terminé</button>
+      </section>
 
       <div class="boutons">
         <button id="b-carte" type="button" class="principal" hidden>Télécharger la carte</button>

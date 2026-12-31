@@ -270,4 +270,26 @@ Toujours réglé sans données réelles. Le fichier de la tournée du 31/12 cont
 
 Le 31/12, la collecte s'est arrêtée vers 7 h 36 (heure de son message) : couper la tournée là dans sa trace.
 
+### Après la première tournée (31/12, 7 h 50 à 8 h 15)
+
+La tournée est finie (2 h 43, 31,9 km, 102 arrêts, 10 demi-tours) ; tout ce qui attendait sur la branche est en ligne depuis 7 h 51.
+
+**Ajouter une rue en la touchant (7 h 54).** « Aller dans la rue et avoir un moyen de cliquer dessus, un truc pas compliqué, qui marche bien. » Fait sans attendre le réseau des rues :
+
+- chaque tournée de la liste a un bouton « Ajouter une rue » : la carte s'ouvre en grand sur la tournée, avec une consigne et « Terminé » ;
+- vue de loin, le premier toucher rapproche la carte (sinon le doigt couvre plusieurs rues) ; de près, un toucher sur une rue demande « Ajouter « Rue X » ? » ; retoucher une rue déjà ajoutée propose de l'enlever ;
+- la rue est surlignée en pointillés jaunes sur toutes les cartes, avec un fanion à l'endroit touché ; en guidage elle est rappelée (bandeau et voix) là où la tournée passe au plus près de l'endroit touché ;
+- rien n'est stocké de la géométrie : une marque « rue à ajouter » avec le nom de la rue et l'endroit touché. Le surlignage prend la rue de ce nom dans un carré de 1,2 km autour de cet endroit, pour ne pas allumer la « rue Jean Jaurès » de la commune d'à côté ;
+- sorti du parcours à moins de 400 m d'une rue ajoutée, le guidage dit « Rue ajoutée : fais-la, puis reviens » au lieu de « Reviens sur le parcours ».
+
+Limite connue : l'appli ne trace pas le chemin dans la rue ajoutée (pas de réseau des rues) ; elle la montre et la rappelle.
+
+**Une rue certains jours seulement (7 h 56).** « C'est lundi et jeudi, sauf que ce n'est pas comme le lundi : aujourd'hui il n'y avait pas la rue. » Une marque peut porter ses jours. Quand la tournée se fait plusieurs jours, la question d'ajout montre ces jours, tous allumés : on éteint ceux où la rue ne se fait pas. Le guidage, le surlignage et la carte du jour n'en tiennent compte que ces jours-là.
+
+**Le temps en face de la tournée (7 h 57).** Dans la liste et dans la carte « Aujourd'hui » : le nom, et en face « Environ 2 h 45 » (moyenne des fois où elle a été faite, arrondie aux cinq minutes) ; dessous, les jours, la distance, les bacs, les rues ajoutées.
+
+Contrôlé par `outils/essai-rue.mjs` (dans `npm run verifier`) et `tests/rattachement.test.ts`.
+
+Toujours attendu : le fichier de la tournée du 31/12 (« Envoyer »), pour nettoyer les zigzags et les trous et régler le correcteur de GPS sur de vraies positions.
+
 ### Étapes 2 à 7 : pas commencées
