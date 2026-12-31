@@ -32,6 +32,7 @@ export interface DemiTour {
 
 /** Les sortes d'endroits qu'on peut marquer d'un toucher pendant un enregistrement. */
 export const TYPES_MARQUE = {
+  'fin-tour': 'Fin du tour',
   'collecte-gauche': 'Bac à gauche',
   'collecte-droite': 'Bac à droite',
   collecte: 'Point de collecte',
@@ -62,6 +63,8 @@ export interface Marque {
   type: TypeMarque;
   /** Le cap du camion à cet instant (degrés) : il dit où sont la gauche et la droite. */
   cap?: number;
+  /** Pour une fin de tour : laquelle (1 pour le premier tour, 2 pour le deuxième…). */
+  numero?: number;
   /** Un mot libre, pour les marques venues d'une autre appli. */
   note?: string;
 }
@@ -80,7 +83,14 @@ export function placeDuBac(m: Marque): { lat: number; lon: number } {
   };
 }
 
-export function texteMarque(m: { type: TypeMarque; note?: string }): string {
+/** « 1er », « 2e », « 3e »… */
+export const rang = (n: number) => (n === 1 ? '1er' : `${n}e`);
+
+/** « Fin du 1er tour » : le camion est plein, on part vider. */
+export const texteFinTour = (numero: number) => `Fin du ${rang(numero)} tour`;
+
+export function texteMarque(m: { type: TypeMarque; note?: string; numero?: number }): string {
+  if (m.type === 'fin-tour') return texteFinTour(m.numero ?? 1);
   return m.type === 'autre' ? m.note || 'Repère' : TYPES_MARQUE[m.type];
 }
 
@@ -335,8 +345,28 @@ export class Enregistreur implements EtatEnregistreur {
     if (!ici) return null;
     const marque: Marque = { t, lat: Math.round(ici.lat * 1e6) / 1e6, lon: Math.round(ici.lon * 1e6) / 1e6, type };
     if (ici.cap !== null) marque.cap = Math.round(ici.cap);
+    if (type === 'fin-tour') marque.numero = this.prochainTour;
     this.marques.push(marque);
     return marque;
+  }
+
+  /** Le numéro du tour en cours : 1 tant qu'aucune fin de tour n'est marquée, puis 2, 3… */
+  get prochainTour(): number {
+    return this.marques.filter((m) => m.type === 'fin-tour').length + 1;
+  }
+
+  /** La dernière marque (hors bacs) posée ici même il y a peu : celle qu'on peut encore enlever si on s'est trompé. */
+  marqueIci(t: number): Marque | undefined {
+    const ici = this.affichage;
+    const m = this.marques.filter((x) => !estCollecte(x)).at(-1);
+    if (!ici || !m) return undefined;
+    return t - m.t <= REGLAGES.dureeCollecte && distance(m, ici) <= REGLAGES.rayonCollecte ? m : undefined;
+  }
+
+  /** Enlève une marque posée par erreur. */
+  enlever(marque: Marque): void {
+    const i = this.marques.indexOf(marque);
+    if (i !== -1) this.marques.splice(i, 1);
   }
 
   /** La marque de collecte de ce côté posée ici même il y a peu, s'il y en a une. */

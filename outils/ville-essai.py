@@ -287,7 +287,7 @@ def ecrire_trace(sortie):
         p = points[int(len(points) * part)]
         return {"s": p[0], "lat": p[1], "lon": p[2], "type": sorte}
 
-    marques = [marque(0.34, "marche-arriere"), marque(0.52, "danger")]
+    marques = [marque(0.34, "marche-arriere"), marque(0.52, "danger"), {**marque(0.72, "fin-tour"), "numero": 1}]
     # Les bacs : à droite, à gauche, des deux côtés, ou rien (un feu rouge), d'un arrêt à l'autre.
     for i, arret in enumerate(arrets):
         cotes = (["droite"], ["gauche"], ["gauche", "droite"], [], ["droite"])[i % 5]

@@ -621,6 +621,17 @@ main {
   box-shadow: inset 2px 0 0 var(--nuit);
 }
 
+/* Sur deux rangées de trois : un trait entre les rangées, et pas de trait à gauche de la première case de chaque rangée. */
+#instruments[data-rangees='2'] div:nth-child(n + 4) {
+  box-shadow:
+    inset 2px 0 0 var(--nuit),
+    inset 0 2px 0 var(--nuit);
+}
+
+#instruments[data-rangees='2'] div:nth-child(4) {
+  box-shadow: inset 0 2px 0 var(--nuit);
+}
+
 #instruments dt {
   color: var(--discret);
   font-size: 13px;
@@ -883,6 +894,11 @@ li[data-etat='alerte'] .voyant::before {
 
 .carton .grille button {
   min-height: 64px;
+}
+
+/* Un choix qui prend toute la largeur de la grille. */
+.carton .grille button.large {
+  grid-column: 1 / -1;
 }
 
 #champ {

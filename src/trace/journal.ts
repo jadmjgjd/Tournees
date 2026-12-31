@@ -2,6 +2,7 @@
 // l'enregistrement : si l'appli se ferme, on perd au plus les dernières secondes.
 // Les traces restent sur le téléphone ; elles n'en sortent que si le conducteur les envoie lui-même.
 
+import type { Passage } from '../guidage/temps';
 import type { Stockage } from '../services/stockage';
 import { estGpx, lireGpx, lireReperesGpx } from './gpx';
 import { Enregistreur, TYPES_MARQUE, distance, nomFichier, type Arret, type ChangementRue, type DemiTour, type EtatEnregistreur, type Marque, type PointTrace, type TypeMarque } from './trace';
@@ -26,6 +27,16 @@ export interface FicheTrace {
   majLe: number;
   /** Vrai si un collègue conduisait pendant l'enregistrement. */
   passager?: boolean;
+  /** Les fois où cette tournée a été refaite en entier avec le guidage : elles font la durée habituelle. */
+  passages?: Passage[];
+}
+
+/** Combien de passages on garde par tournée : de quoi faire une moyenne, sans grossir sans fin. */
+const PASSAGES_MAX = 40;
+
+/** Les durées connues de cette tournée, en secondes : son enregistrement, puis chaque fois où elle a été refaite. */
+export function dureesConnues(fiche: FicheTrace): number[] {
+  return [((fiche.fin ?? fiche.majLe) - fiche.debut) / 1000, ...(fiche.passages ?? []).map((p) => p.dureeS)];
 }
 
 type Ligne = [number, number, number, number, number | null, number | null];
@@ -91,6 +102,12 @@ export class JournalTraces {
     const propre = nom.trim().replace(/\s+/g, ' ').slice(0, 60);
     if (propre) fiche.nom = propre;
     else delete fiche.nom;
+    await this.stockage.ecrire(cleFiche(fiche.id), fiche);
+  }
+
+  /** Note que la tournée vient d'être refaite en entier : ce passage comptera dans sa durée habituelle. */
+  async ajouterPassage(fiche: FicheTrace, passage: Passage): Promise<void> {
+    fiche.passages = [...(fiche.passages ?? []), passage].slice(-PASSAGES_MAX);
     await this.stockage.ecrire(cleFiche(fiche.id), fiche);
   }
 
@@ -183,19 +200,27 @@ export class JournalTraces {
       // Object.hasOwn, et non « in » : un fichier ne doit pas pouvoir faire passer « constructor » pour un type connu.
       const type: TypeMarque = typeof m.type === 'string' && Object.hasOwn(TYPES_MARQUE, m.type) ? (m.type as TypeMarque) : 'autre';
       const cap = nombre(m.cap, 0, 360);
+      const numero = nombre(m.numero, 1, 20);
       marques.push({
         t,
         lat,
         lon,
         type,
         ...(cap !== null ? { cap: Math.round(cap) } : {}),
+        ...(type === 'fin-tour' && numero !== null ? { numero: Math.round(numero) } : {}),
         ...(typeof m.note === 'string' && m.note.trim() ? { note: m.note.trim().slice(0, 60) } : {}),
       });
     }
     let metres = 0;
     for (let i = 1; i < points.length; i++) metres += distance(points[i - 1], points[i]);
     const nom = typeof f.nom === 'string' ? f.nom.trim().slice(0, 60) : '';
-    return this.ranger(debut, points, { arrets, demiTours, rues, marques, nom, distance: metres, passager: f.conducteur === 'collegue' });
+    const passages: Passage[] = [];
+    for (const p of liste(f.passages).slice(-PASSAGES_MAX)) {
+      const quand = typeof p.debut === 'string' ? Date.parse(p.debut) : Number.NaN;
+      const dureeS = nombre(p.dureeS, 1, 48 * 3600);
+      if (Number.isFinite(quand) && dureeS !== null) passages.push({ debut: quand, dureeS: Math.round(dureeS) });
+    }
+    return this.ranger(debut, points, { arrets, demiTours, rues, marques, nom, distance: metres, passager: f.conducteur === 'collegue', passages });
   }
 
   /**
@@ -227,7 +252,7 @@ export class JournalTraces {
   private async ranger(
     debut: number,
     points: PointTrace[],
-    reste: { arrets: Arret[]; demiTours: DemiTour[]; rues: ChangementRue[]; marques: Marque[]; nom: string; distance: number; passager: boolean },
+    reste: { arrets: Arret[]; demiTours: DemiTour[]; rues: ChangementRue[]; marques: Marque[]; nom: string; distance: number; passager: boolean; passages?: Passage[] },
   ): Promise<FicheTrace> {
     const ids = (await this.stockage.lire<string[]>(CLE_LISTE)) ?? [];
     let id = String(debut);
@@ -248,6 +273,7 @@ export class JournalTraces {
       ...(reste.nom ? { nom: reste.nom } : {}),
       majLe: fin,
       passager: reste.passager,
+      ...(reste.passages && reste.passages.length > 0 ? { passages: reste.passages } : {}),
     };
     for (let i = 0; i < points.length; i += 500) {
       await this.stockage.ecrire(clePaquet(id, fiche.paquets), points.slice(i, i + 500).map(versLigne));
@@ -284,8 +310,12 @@ export class JournalTraces {
         lon: m.lon,
         type: m.type,
         ...(m.cap !== undefined ? { cap: m.cap } : {}),
+        ...(m.numero !== undefined ? { numero: m.numero } : {}),
         ...(m.note ? { note: m.note } : {}),
       })),
+      ...(fiche.passages && fiche.passages.length > 0
+        ? { passages: fiche.passages.map((p) => ({ debut: new Date(p.debut).toISOString(), dureeS: p.dureeS })) }
+        : {}),
     };
     return { nom: nomFichier(fiche.debut), texte: JSON.stringify(contenu) };
   }

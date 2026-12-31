@@ -227,7 +227,7 @@ verifier('un message qui arrive ou qui part ne déplace ni la carte ni un bouton
 // De très grandes valeurs dans les compteurs ne doivent rien pousser non plus.
 const hauteurAvant = await page.$eval('#instruments', (e) => e.getBoundingClientRect().height);
 const debordement = await page.evaluate(() => {
-  const cases = [...document.querySelectorAll('#instruments dd')];
+  const cases = [...document.querySelectorAll('#instruments div:not([hidden]) dd')];
   const anciens = cases.map((c) => c.textContent);
   const grands = ['11:58:40', '138,2 km', '1 248', '112'];
   cases.forEach((c, i) => {
@@ -239,7 +239,7 @@ const debordement = await page.evaluate(() => {
   return { deborde, hauteur, anciens };
 });
 await page.screenshot({ path: join(captures, 'recentrer-4-grandes-valeurs.png') });
-await page.evaluate((anciens) => [...document.querySelectorAll('#instruments dd')].forEach((c, i) => (c.textContent = anciens[i])), debordement.anciens);
+await page.evaluate((anciens) => [...document.querySelectorAll('#instruments div:not([hidden]) dd')].forEach((c, i) => (c.textContent = anciens[i])), debordement.anciens);
 await attendre(2);
 verifier('une tournée de 12 heures et 138 km tient dans les compteurs', !debordement.deborde && debordement.hauteur === hauteurAvant, `hauteur ${hauteurAvant} puis ${debordement.hauteur}, débordement : ${debordement.deborde}`);
 

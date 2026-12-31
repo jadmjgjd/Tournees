@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Position } from '../src/services/position';
 import type { Stockage } from '../src/services/stockage';
-import { JournalTraces } from '../src/trace/journal';
-import { Enregistreur, capVers, distance, distanceLisible, dureeLisible, ecartCap, nomFichier } from '../src/trace/trace';
+import { JournalTraces, dureesConnues } from '../src/trace/journal';
+import { Enregistreur, capVers, distance, distanceLisible, dureeLisible, ecartCap, nomFichier, texteMarque } from '../src/trace/trace';
 
 const T0 = new Date(2026, 11, 31, 5, 0, 0).getTime();
 const DEPART = { lat: 45.1885, lon: 5.7245 };
@@ -714,5 +714,96 @@ describe('bacs dans un fichier de trace', () => {
       { t: f.debut + 1000, lat: 45.1885, lon: 5.7246, type: 'collecte-gauche' },
       { t: f.debut + 1000, lat: 45.1885, lon: 5.7246, type: 'collecte-droite' },
     ]);
+  });
+});
+
+describe('fin de tour', () => {
+  it('les fins de tour se numérotent toutes seules', () => {
+    const e = new Enregistreur();
+    const c = new Camion(e).rouler(20, 6, 90).attendre(6);
+    expect(e.prochainTour).toBe(1);
+    const premiere = e.marquer(c.t, 'fin-tour')!;
+    expect(premiere.numero).toBe(1);
+    expect(texteMarque(premiere)).toBe('Fin du 1er tour');
+    c.rouler(30, 6, 90).attendre(6);
+    expect(texteMarque(e.marquer(c.t, 'fin-tour')!)).toBe('Fin du 2e tour');
+    c.rouler(30, 6, 90).attendre(6);
+    expect(texteMarque(e.marquer(c.t, 'fin-tour')!)).toBe('Fin du 3e tour');
+    expect(e.prochainTour).toBe(4);
+  });
+
+  it('une fin de tour posée par erreur s\'enlève, et la suivante reprend le bon numéro', () => {
+    const e = new Enregistreur();
+    const c = new Camion(e).rouler(20, 6, 90).attendre(6);
+    e.basculerCollecte(c.t, 'droite');
+    const erreur = e.marquer(c.t + 1000, 'fin-tour')!;
+    // La marque qu'on peut enlever est la fin de tour, pas le bac.
+    expect(e.marqueIci(c.t + 2000)).toBe(erreur);
+    e.enlever(erreur);
+    expect(e.prochainTour).toBe(1);
+    expect(e.marques.map((m) => m.type)).toEqual(['collecte-droite']);
+    expect(e.marqueIci(c.t + 3000)).toBeUndefined();
+    // Plus loin, il n'y a plus rien à enlever ici : la marque d'avant est derrière.
+    e.marquer(c.t + 4000, 'danger');
+    c.rouler(10, 6, 90);
+    expect(e.marqueIci(c.t)).toBeUndefined();
+  });
+
+  it('le numéro du tour fait l\'aller-retour par un fichier', async () => {
+    const journal = new JournalTraces(new StockageMemoire());
+    const e = new Enregistreur();
+    const c = new Camion(e).rouler(20, 6, 90).attendre(6);
+    e.marquer(c.t, 'fin-tour');
+    c.rouler(20, 6, 90).attendre(6);
+    e.marquer(c.t, 'fin-tour');
+    e.terminer(c.t);
+    const origine = await journal.creer(T0);
+    await journal.ajouter(origine, e.points.slice(0), e, c.t);
+    await journal.clore(origine, c.t);
+    const copie = await new JournalTraces(new StockageMemoire()).importer((await journal.exporter(origine)).texte);
+    expect(copie.marques!.map(texteMarque)).toEqual(['Fin du 1er tour', 'Fin du 2e tour']);
+  });
+});
+
+describe('passages : les fois où la tournée a été refaite', () => {
+  it('chaque passage est gardé dans la fiche, et fait la durée habituelle avec l\'enregistrement', async () => {
+    const stockage = new StockageMemoire();
+    const journal = new JournalTraces(stockage);
+    const e = new Enregistreur();
+    const c = new Camion(e).rouler(600, 6, 90);
+    e.terminer(c.t);
+    const fiche = await journal.creer(T0);
+    await journal.ajouter(fiche, e.points.slice(0), e, c.t);
+    await journal.clore(fiche, c.t);
+    expect(dureesConnues(fiche)).toEqual([600]);
+
+    await journal.ajouterPassage(fiche, { debut: T0 + 86_400_000, dureeS: 660 });
+    await journal.ajouterPassage(fiche, { debut: T0 + 2 * 86_400_000, dureeS: 630 });
+    // Relue depuis le téléphone, la fiche a toujours ses passages.
+    const relue = (await new JournalTraces(stockage).lister())[0];
+    expect(dureesConnues(relue)).toEqual([600, 660, 630]);
+
+    // Et ils voyagent avec le fichier.
+    const copie = await new JournalTraces(new StockageMemoire()).importer((await journal.exporter(fiche)).texte);
+    expect(copie.passages).toEqual([
+      { debut: T0 + 86_400_000, dureeS: 660 },
+      { debut: T0 + 2 * 86_400_000, dureeS: 630 },
+    ]);
+  });
+
+  it('des passages absurdes dans un fichier sont ignorés', async () => {
+    const f = await new JournalTraces(new StockageMemoire()).importer(
+      JSON.stringify({
+        format: 'tournees-trace',
+        version: 1,
+        debut: '2026-12-31T04:00:00.000Z',
+        points: [
+          [0, 45.1885, 5.7245, 5, 6, 90],
+          [1, 45.1885, 5.7246, 5, 6, 90],
+        ],
+        passages: [{ debut: 'hier', dureeS: 600 }, { debut: '2027-01-02T04:00:00.000Z', dureeS: -5 }, { debut: '2027-01-03T04:00:00.000Z', dureeS: 18000 }, 'x'],
+      }),
+    );
+    expect(f.passages).toEqual([{ debut: Date.parse('2027-01-03T04:00:00.000Z'), dureeS: 18000 }]);
   });
 });

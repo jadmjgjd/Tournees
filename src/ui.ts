@@ -4,7 +4,7 @@
 import type { Carte } from './carte/carte';
 import type { SuiviRue } from './carte/rue';
 import type { TypeManoeuvre } from './guidage/parcours';
-import { TYPES_MARQUE, distanceLisible, estCollecte, type TypeMarque } from './trace/trace';
+import { TYPES_MARQUE, distanceLisible, estCollecte, texteFinTour, type TypeMarque } from './trace/trace';
 
 export const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -126,11 +126,15 @@ export async function demanderTexte(titre: string, valeur: string, oui: string):
   return accepte ? el.champ.value : null;
 }
 
-/** Fait choisir, parmi de gros boutons, ce qu'il y a à l'endroit qu'on marque. Rend null si on annule. */
-export function choisirMarque(): Promise<TypeMarque | null> {
+/**
+ * Fait choisir, parmi de gros boutons, ce qu'il y a à l'endroit qu'on marque. Rend null si on annule.
+ * `tour` est le numéro du tour en cours : le premier bouton propose d'en marquer la fin.
+ * `aEnlever` est le texte de la marque qu'on vient de poser ici, s'il y en a une : un bouton propose de l'enlever.
+ */
+export function choisirMarque(tour: number, aEnlever: string | null): Promise<TypeMarque | 'enlever' | null> {
   el.marques.hidden = false;
   return new Promise((resolve) => {
-    const fin = (type: TypeMarque | null) => {
+    const fin = (type: TypeMarque | 'enlever' | null) => {
       el.marques.hidden = true;
       el.choixMarques.replaceChildren();
       el.bMarqueAnnuler.onclick = null;
@@ -143,11 +147,21 @@ export function choisirMarque(): Promise<TypeMarque | null> {
         .map((type) => {
         const b = document.createElement('button');
         b.type = 'button';
-        b.textContent = TYPES_MARQUE[type];
+        b.textContent = type === 'fin-tour' ? texteFinTour(tour) : TYPES_MARQUE[type];
+        // La fin du tour est le choix le plus courant ici : un bouton sur toute la largeur, en premier.
+        if (type === 'fin-tour') b.className = 'large principal';
         b.onclick = () => fin(type);
         return b;
       }),
     );
+    if (aEnlever !== null) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'large arret';
+      b.textContent = `Enlever « ${aEnlever} »`;
+      b.onclick = () => fin('enlever');
+      el.choixMarques.append(b);
+    }
     el.bMarqueAnnuler.onclick = () => fin(null);
   });
 }
@@ -181,6 +195,8 @@ export function resumeTrace(distance: number, arrets: number, demiTours: number,
 /** Remplit le bandeau de chiffres sous la carte : jusqu'à quatre cases « chiffre + mot ». */
 export function majInstruments(cases: [string, string][]): void {
   el.instruments.hidden = false;
+  // Jusqu'à quatre cases sur une rangée ; au-delà, des rangées de trois.
+  const colonnes = cases.length > 4 ? 3 : cases.length;
   el.cases.forEach((c, i) => {
     const contenu = cases[i];
     c.hidden = !contenu;
@@ -189,11 +205,12 @@ export function majInstruments(cases: [string, string][]): void {
     const valeur = c.querySelector('dd')!;
     valeur.textContent = contenu[1];
     // Une longue valeur (« 5:12:40 », « 38,2 km ») est écrite plus petit pour tenir dans sa case, sans rien pousser.
-    // Quatre cases : cinq caractères tiennent en grand. Trois cases, plus larges : sept.
-    const enGrand = cases.length > 3 ? 5 : 7;
+    // Quatre cases de front : cinq caractères tiennent en grand. Trois cases, plus larges : sept.
+    const enGrand = colonnes > 3 ? 5 : 7;
     valeur.dataset.longueur = String(Math.min(8, 5 + Math.max(0, contenu[1].length - enGrand)));
   });
-  el.instruments.style.gridTemplateColumns = `repeat(${cases.length}, minmax(0, 1fr))`;
+  el.instruments.style.gridTemplateColumns = `repeat(${colonnes}, minmax(0, 1fr))`;
+  el.instruments.dataset.rangees = String(Math.ceil(cases.length / colonnes));
 }
 
 /** Le cadran de vitesse. Sous 2 km/h, le GPS tremble plus que le camion ne bouge : on affiche zéro. */

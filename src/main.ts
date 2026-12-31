@@ -17,10 +17,11 @@ import { SuiviRue } from './carte/rue';
 import { guidageEnCours, guidageRoule, lancerGuidage, quitterGuidage, type Dependances } from './ecran-guidage';
 import { bilan, decrireAppareil, noterPosition, noterReseau, noterVisibilite, nouvelEssai, rapport, terminer, type Contexte, type EtatEssai } from './essai';
 import { EcranNavigateur } from './services/ecran';
+import { dureeHabituelle, tempsLisible } from './guidage/temps';
 import { PositionNavigateur, type ErreurPosition, type Position } from './services/position';
 import { StockageIndexedDB } from './services/stockage';
 import { VoixNavigateur, type EtatVoix } from './services/voix';
-import { JournalTraces, type FicheTrace } from './trace/journal';
+import { dureesConnues, JournalTraces, type FicheTrace } from './trace/journal';
 import { Enregistreur, distanceLisible, dureeLisible, estCollecte, placeDuBac, texteMarque, type Cote, type TypeMarque } from './trace/trace';
 import { choisirMarque, chrono, demander, demanderTexte, deux, dire, el, heure, installee, majInstruments, majPlaque, majVitesse, mo, pluriel, resumeTrace, version, voyant } from './ui';
 
@@ -249,8 +250,16 @@ el.bDroite.addEventListener('click', () => collecter('droite'));
 // Marquer l'endroit où l'on est : ce que le GPS ne peut pas savoir (une marche arrière, un passage difficile…).
 el.bMarquer.addEventListener('click', async () => {
   if (refuseEnRoulant() || !enCours() || !enregistreur) return;
-  const type = await choisirMarque();
+  const recente = enregistreur.marqueIci(Date.now());
+  const type = await choisirMarque(enregistreur.prochainTour, recente ? texteMarque(recente) : null);
   if (!type || !enregistreur) return;
+  if (type === 'enlever') {
+    if (recente) enregistreur.enlever(recente);
+    dire(recente ? `Enlevé : ${texteMarque(recente)}.` : '');
+    dessinerTrace();
+    void ecrire();
+    return;
+  }
   const marque = enregistreur.marquer(Date.now(), type);
   if (!marque) {
     dire('Pas encore de position : réessaie dans un instant.');
@@ -672,9 +681,12 @@ async function afficherTraces(): Promise<void> {
       detail.className = 'detail';
       const bacs = nombreDeBacs(f);
       const marques = (f.marques?.length ?? 0) - bacs;
+      // La durée : celle de l'enregistrement, puis la durée habituelle dès que la tournée a été refaite.
+      const habitude = dureeHabituelle(dureesConnues(f));
+      const fois = (f.passages?.length ?? 0) + 1;
       detail.textContent = [
         f.nom ? date : '',
-        dureeLisible((f.fin ?? f.majLe) - f.debut),
+        fois > 1 ? `${tempsLisible(habitude.moyenneS)} en moyenne (faite ${fois} fois)` : dureeLisible((f.fin ?? f.majLe) - f.debut),
         resumeTrace(f.distance, f.arrets.length, f.demiTours.length, bacs),
         marques > 0 ? pluriel(marques, 'marque') : '',
       ]

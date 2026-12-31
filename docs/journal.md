@@ -115,7 +115,8 @@ Vérifié dans l'espace de travail (Chrome sans écran, carte d'essai fabriquée
 - une tournée renommée, son nom gardé dans le fichier envoyé ;
 - le recentrage de la carte : 26 contrôles avec de vrais gestes de doigt (`outils/essai-recentrage.mjs`) ;
 - les deux boutons de collecte, le bac annoncé du bon côté en guidage ;
-- 128 tests automatiques.
+- les fins de tour, les temps (passé, reste, retard) pendant le guidage ;
+- 149 tests automatiques.
 
 Pas encore vérifié, parce que seul un vrai iPhone peut le dire :
 
@@ -208,5 +209,15 @@ Le conducteur enregistre sa tournée et écrit depuis le camion. Il demande que 
 En guidage : « Bac à droite dans 40 m », « Bacs des deux côtés, ici », à l'écran, sans voix ; le compteur montre les bacs restants quand la tournée en a.
 
 Au passage : le scénario d'essai choisissait la tournée à rejouer par sa place dans la liste, qui dépend de l'heure ; il la choisit maintenant par son nom.
+
+
+### Suite des retours pendant la tournée (31/12, 5 h 56 à 6 h 00)
+
+Toujours sur la branche `bacs-et-gps`, toujours pas en ligne.
+
+- **Fin de tour.** « Un bouton pour dire fin du premier tour, puis du deuxième, du troisième au cas où. » Dans « Marquer ici », le premier choix est « Fin du 1er tour » ; le numéro avance tout seul. Une marque posée par erreur s'enlève depuis la même liste. En guidage, la fin de tour est rappelée 120 m avant, à l'écran et à la voix.
+- **« Mieux vaut plus de points que moins. »** Certains jours un bac est sorti, d'autres non. Règle retenue : un point de collecte vu une fois reste dans la base ; on ne retire rien parce qu'il était vide un jour. À faire : pouvoir ajouter des bacs pendant qu'on refait une tournée (aujourd'hui les boutons de bac n'existent que pendant l'enregistrement), et réunir plusieurs enregistrements d'une même tournée.
+- **Les temps.** Avant de partir : la durée habituelle de la tournée. Pendant : temps passé, temps restant, heure de fin, retard ou avance. La référence est l'allure de l'enregistrement, ramenée à la durée habituelle. La durée habituelle est la moyenne de toutes les fois où la tournée a été faite en entier, sans les exceptions : une fois qui s'écarte de plus d'un quart de la durée du milieu ne compte pas (avec une ou deux fois seulement, tout compte). Chaque tournée refaite en entier avec le guidage est gardée dans sa fiche. Sous deux minutes d'écart, l'appli dit « À l'heure ». Le temps restant ne change pas avec le retard ; c'est l'heure de fin qui recule.
+- **Arrière-plan.** Demandé : que l'appli continue quand on la quitte. Impossible pour une appli web sur iPhone (vérifié de nouveau le 31/12) : le GPS s'arrête dès qu'elle n'est plus à l'écran. Ce qui existe : reprise automatique dans la même tournée au retour (jusqu'à 2 h). Ce qui comblerait les trous : lire le fichier d'Open GPX Tracker, qui tourne en arrière-plan, et y prendre les positions qui manquent. À faire. Une vraie appli iPhone demanderait un Mac et un compte développeur Apple payant.
 
 ### Étapes 2 à 7 : pas commencées

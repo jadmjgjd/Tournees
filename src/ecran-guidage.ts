@@ -6,10 +6,11 @@ import { SuiviRue } from './carte/rue';
 import { Guidage, type EtatGuidage } from './guidage/guidage';
 import { construireParcours, distanceAnnoncee, phraseManoeuvre, positionA, type Manoeuvre, type Parcours } from './guidage/parcours';
 import { PositionRejouee } from './guidage/rejeu';
+import { SuiviTemps, dureeHabituelle, retardLisible, tempsLisible, type Temps } from './guidage/temps';
 import type { ServiceEcran } from './services/ecran';
 import type { Position, ServicePosition } from './services/position';
 import type { ServiceVoix } from './services/voix';
-import type { FicheTrace, JournalTraces } from './trace/journal';
+import { dureesConnues, type FicheTrace, type JournalTraces } from './trace/journal';
 import { capVers, distanceLisible } from './trace/trace';
 import { demander, dire, el, fleche, heure, majInstruments, majPlaque, majVitesse } from './ui';
 
@@ -43,7 +44,23 @@ interface GuidageActif {
   /** Les endroits marqués déjà annoncés à la voix. */
   marquesDites: Set<string>;
   virageMontre: number | null;
+  /** Le temps passé, le temps qui reste et le retard sur l'habitude. */
+  temps: SuiviTemps;
+  fiche: FicheTrace;
   dep: Dependances;
+}
+
+/** Les chiffres du bas pendant le guidage : le temps d'abord, puis les bacs et la distance. */
+function chiffresGuidage(a: Pick<GuidageActif, 'parcours'>, temps: Temps, reste: number, bacs: number, arrets: number): void {
+  majInstruments([
+    ['Passé', tempsLisible(temps.passeS)],
+    ['Reste', tempsLisible(temps.resteS)],
+    ['Fin vers', heure(Date.now() + temps.resteS * 1000)],
+    retardLisible(temps.retardS),
+    // Quand la tournée a des bacs marqués, ce sont eux qu'on compte : un arrêt peut n'être qu'un feu rouge.
+    a.parcours.bacs.length > 0 ? ['Bacs', String(bacs)] : ['Arrêts', String(arrets)],
+    ['Distance', distanceLisible(reste)],
+  ]);
 }
 
 let actif: GuidageActif | null = null;
@@ -158,25 +175,26 @@ function surPosition(p: Position): void {
   el.consigneBac.hidden = e.bac === null;
   if (e.bac) {
     const ou = e.bac.cote === 'deux' ? 'Bacs des deux côtés' : e.bac.cote === null ? 'Bac' : `Bac à ${e.bac.cote}`;
-    el.consigneBac.textContent = e.bac.distance > 12 ? `${ou} dans ${distanceAnnoncee(e.bac.distance)}` : `${ou}, ici`;
+    // Sous 15 m, distanceAnnoncee répond « Maintenant » : ici on dit « ici ».
+    el.consigneBac.textContent = e.bac.distance >= 15 ? `${ou} dans ${distanceAnnoncee(e.bac.distance)}` : `${ou}, ici`;
     el.consigneBac.dataset.cote = e.bac.cote ?? '';
   }
   // Un endroit marqué à la main approche : on le rappelle sous la consigne, et une fois à la voix.
   el.consigneMarque.hidden = e.marque === null;
   if (e.marque) {
-    el.consigneMarque.textContent = e.marque.distance > 15 ? `${e.marque.texte} dans ${distanceAnnoncee(e.marque.distance)}` : e.marque.texte;
+    el.consigneMarque.textContent = e.marque.distance >= 15 ? `${e.marque.texte} dans ${distanceAnnoncee(e.marque.distance)}` : e.marque.texte;
     const cle = `${e.marque.texte}@${Math.round(e.marque.d)}`;
     if (!a.essai && !a.marquesDites.has(cle)) {
       a.marquesDites.add(cle);
       void a.dep.voix.dire(`Attention : ${e.marque.texte}.`).catch(() => undefined);
     }
   }
-  // Quand la tournée a des bacs marqués, ce sont eux qu'on compte : un arrêt peut n'être qu'un feu rouge.
-  majInstruments([
-    ['Reste', distanceLisible(e.reste)],
-    a.parcours.bacs.length > 0 ? ['Bacs', String(e.bacsRestants)] : ['Arrêts', String(e.arretsRestants)],
-    ['Fin vers', heure(Date.now() + e.resteS * 1000)],
-  ]);
+  chiffresGuidage(a, a.temps.maj(p.horodatage, e), e.reste, e.bacsRestants, e.arretsRestants);
+  if (e.termine && !etaitTermine) {
+    // La tournée a été refaite en entier : cette fois-ci comptera dans sa durée habituelle.
+    const passage = a.temps.passage();
+    if (passage) void a.dep.journal.ajouterPassage(a.fiche, passage).catch(() => undefined);
+  }
   if (e.termine && !etaitTermine) {
     a.source.arreter();
     el.bEssai.textContent = 'Fermer';
@@ -195,7 +213,10 @@ export async function lancerGuidage(fiche: FicheTrace, essai: boolean, dep: Depe
     return false;
   }
   const duree = Math.max(1, parcours.dureeS);
-  const source = essai ? new PositionRejouee(points, Math.max(4, duree / DUREE_ESSAI_S)) : dep.position;
+  const acceleration = essai ? Math.max(4, duree / DUREE_ESSAI_S) : 1;
+  const source = essai ? new PositionRejouee(points, acceleration) : dep.position;
+  // L'allure de référence : celle de l'enregistrement, ramenée à la durée habituelle de la tournée.
+  const temps = new SuiviTemps(parcours, dureeHabituelle(dureesConnues(fiche)).moyenneS, acceleration);
   actif = {
     parcours,
     ligne: parcours.points.map((p) => [p.lon, p.lat] as [number, number]),
@@ -207,6 +228,8 @@ export async function lancerGuidage(fiche: FicheTrace, essai: boolean, dep: Depe
     dites: new Map(),
     marquesDites: new Set(),
     virageMontre: null,
+    temps,
+    fiche,
     dep,
   };
 
@@ -226,11 +249,7 @@ export async function lancerGuidage(fiche: FicheTrace, essai: boolean, dep: Depe
   el.consigneDistance.textContent = '';
   el.consigneRue.textContent = 'Recherche de la position…';
   el.consigneSuite.hidden = true;
-  majInstruments([
-    ['Reste', distanceLisible(parcours.longueur)],
-    parcours.bacs.length > 0 ? ['Bacs', String(parcours.bacs.length)] : ['Arrêts', String(parcours.arrets.length)],
-    ['Fin vers', heure(Date.now() + parcours.dureeS * 1000)],
-  ]);
+  chiffresGuidage(actif, temps.maj(Date.now(), { d: 0, avantDepart: true, termine: false }), parcours.longueur, parcours.bacs.length, parcours.arrets.length);
 
   const carte = dep.carte();
   if (carte) {

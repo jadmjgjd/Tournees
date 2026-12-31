@@ -61,6 +61,19 @@ await capture('3b-marquer.png');
 await page.evaluate(() => [...document.querySelectorAll('#choix-marques button')].find((b) => b.textContent === 'Marche arrière').click());
 await pause(300);
 resultat.apresMarque = await n.message();
+// Fin du premier tour : c'est le premier choix de la liste. Au deuxième passage, la liste propose le deuxième tour
+// et permet d'enlever ce qu'on vient de poser.
+await page.click('#b-marquer');
+await pause(300);
+await page.evaluate(() => [...document.querySelectorAll('#choix-marques button')].find((b) => b.textContent === 'Fin du 1er tour').click());
+await pause(300);
+resultat.apresFinDeTour = await n.message();
+await page.click('#b-marquer');
+await pause(400);
+resultat.choixApresFinDeTour = await page.$$eval('#choix-marques button', (b) => b.map((x) => x.textContent));
+await capture('3d-fin-de-tour.png');
+await page.click('#b-marque-annuler');
+await pause(200);
 resultat.signalGps = await texte('#gps-court');
 await attendre(2);
 // Toujours à l'arrêt : un appui pour le bac à droite, un pour le bac à gauche, puis on se ravise pour la gauche.
@@ -140,6 +153,7 @@ await page.waitForFunction(() => document.body.classList.contains('guidage'), { 
 resultat.consignes = [];
 resultat.rappelsDeMarques = [];
 resultat.bacsAnnonces = [];
+resultat.annoncesMalDites = [];
 const vues = new Set();
 const fin = Date.now() + 200000;
 let capturesGuidage = 0;
@@ -155,7 +169,9 @@ while (Date.now() < fin) {
       await capture(`5-guidage-${capturesGuidage}.png`);
     }
   }
-  const bac = (await texte('#consigne-bac'))?.replace(/ dans .*|, ici/, '');
+  const annonceBac = await texte('#consigne-bac');
+  if (annonceBac && !/^Bacs? .*(, ici| dans \d+ m)$/.test(annonceBac)) resultat.annoncesMalDites.push(annonceBac);
+  const bac = annonceBac?.replace(/ dans .*|, ici/, '');
   if (bac && !resultat.bacsAnnonces.includes(bac)) {
     resultat.bacsAnnonces.push(bac);
     await capture(`5-bac-${resultat.bacsAnnonces.length}.png`);
