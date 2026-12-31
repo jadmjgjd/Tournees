@@ -55,6 +55,9 @@ export function coteMarque(m: { type: TypeMarque }): Cote | null {
 /** Vrai pour un point de collecte, avec ou sans côté. */
 export const estCollecte = (m: { type: TypeMarque }) => m.type === 'collecte' || coteMarque(m) !== null;
 
+/** Vrai pour ce qui se note d'un seul appui sur son propre bouton : les bacs et la marche arrière. */
+export const aSonBouton = (m: { type: TypeMarque }) => estCollecte(m) || m.type === 'marche-arriere';
+
 /** Un endroit marqué à la main : ce que le GPS seul ne peut pas savoir. */
 export interface Marque {
   t: number;
@@ -422,10 +425,10 @@ export class Enregistreur implements EtatEnregistreur {
     return this.marques.filter((m) => m.type === 'fin-tour').length + 1;
   }
 
-  /** La dernière marque (hors bacs) posée ici même il y a peu : celle qu'on peut encore enlever si on s'est trompé. */
+  /** La dernière marque (hors bacs et marches arrière, qui ont leurs boutons) posée ici même il y a peu : celle qu'on peut encore enlever si on s'est trompé. */
   marqueIci(t: number): Marque | undefined {
     const ici = this.affichage;
-    const m = this.marques.filter((x) => !estCollecte(x)).at(-1);
+    const m = this.marques.filter((x) => !aSonBouton(x)).at(-1);
     if (!ici || !m) return undefined;
     return t - m.t <= REGLAGES.dureeCollecte && distance(m, ici) <= REGLAGES.rayonCollecte ? m : undefined;
   }
@@ -443,6 +446,33 @@ export class Enregistreur implements EtatEnregistreur {
     return this.marques.find(
       (m) => coteMarque(m) === cote && t - m.t <= REGLAGES.dureeCollecte && distance(m, ici) <= REGLAGES.rayonCollecte,
     );
+  }
+
+  /** La marche arrière notée ici même il y a peu, s'il y en a une. */
+  private reculIci(t: number): Marque | undefined {
+    const ici = this.affichage;
+    if (!ici) return undefined;
+    return this.marques.find((m) => m.type === 'marche-arriere' && t - m.t <= REGLAGES.dureeCollecte && distance(m, ici) <= REGLAGES.rayonCollecte);
+  }
+
+  /** Vrai si une marche arrière est déjà notée pour l'endroit où se trouve le camion : c'est ce qui allume son bouton. */
+  reculNote(t: number): boolean {
+    return this.reculIci(t) !== undefined;
+  }
+
+  /**
+   * Un appui sur « Marche arrière » : note qu'on a reculé ici. Un deuxième appui au même endroit l'enlève.
+   * Rend vrai si elle est notée, faux si elle vient d'être enlevée, null sans position.
+   */
+  basculerRecul(t: number): boolean | null {
+    if (!this.affichage) return null;
+    const deja = this.reculIci(t);
+    if (deja) {
+      this.enlever(deja);
+      return false;
+    }
+    this.marquer(t, 'marche-arriere');
+    return true;
   }
 
   /** Les côtés déjà marqués pour l'endroit où se trouve le camion : c'est ce qui allume les deux boutons. */

@@ -117,7 +117,8 @@ Vérifié dans l'espace de travail (Chrome sans écran, carte d'essai fabriquée
 - les deux boutons de collecte, le bac annoncé du bon côté en guidage ;
 - les fins de tour, les temps (passé, reste, retard) pendant le guidage ;
 - une position très floue qui ne déplace pas le camion ;
-- 150 tests automatiques.
+- l'écran couché, sur trois tailles (`outils/essai-paysage.mjs`) ;
+- 163 tests automatiques.
 
 Pas encore vérifié, parce que seul un vrai iPhone peut le dire :
 
@@ -231,5 +232,28 @@ Ce qui marche sur le vrai téléphone : la vraie carte de Grenoble s'affiche (ru
 **Bug vu** : le camion dessiné au milieu de l'Isère, relié à la trace par un long trait droit, avec « GPS ±2095 m ». Le conducteur : « ça arrive quand je quitte et que je rouvre une fois ailleurs ». Cause : au retour dans l'appli, l'iPhone donne d'abord une position très approximative, le temps de retrouver les satellites. La version en ligne ne l'enregistre pas (au-delà de 50 m de flou, une position est écartée) mais dessine quand même le camion dessus. Corrigé sur la branche : une position trop floue ne déplace plus le camion, ni pendant l'enregistrement ni pendant le guidage (où elle faisait croire à une sortie de parcours), et un message le dit. Rejoué dans le navigateur avec une position à ±2095 m. À vérifier sur son fichier : que la trace enregistrée n'a pas de faux point à cet endroit.
 
 **Batterie** : 95 % à 5 h 07, 73 % à 6 h 26, soit environ 16 % par heure. Trop pour une tournée de six heures sans être branché. À regarder : dessiner la carte moins souvent par seconde.
+
+
+### Deuxième capture et suite des demandes (31/12, 6 h 46 à 7 h 02)
+
+Toujours sur la branche `bacs-et-gps`, toujours pas en ligne.
+
+**Deuxième bug vu sur le terrain** (capture de 6 h 47) : un zigzag en triangle dans le trait bleu, donc dans la trace enregistrée elle-même. Cette fois les positions fausses avaient une précision annoncée correcte : elles sont passées. Le conducteur : « quand je quitte et je reviens ». J'avais dit que la trace n'était pas touchée : c'était faux pour ce cas, et je le lui ai dit. Corrections sur la branche :
+
+- une position moyenne (20 à 50 m de flou) n'est plus prise tant que le GPS en donne de meilleures, ni dans les dix secondes qui suivent un retour dans l'appli ;
+- après un silence du GPS, et au tout début d'un enregistrement, la trace ne reprend que quand trois positions de suite sont d'accord entre elles (elles sont alors prises toutes les trois, rien n'est perdu) ;
+- un arrêt en cours est clos par un silence : au retour, le camion peut être ailleurs.
+
+Toujours réglé sans données réelles. Le fichier de la tournée du 31/12 contient ces zigzags : c'est sur lui qu'il faudra vérifier, et nettoyer.
+
+**Plus de blocage en roulant.** Demande : « enlève le truc qu'on puisse pas toucher quand le camion roule », parce que le téléphone passe à un collègue et que le blocage se déclenchait à tort. Tous les boutons répondent tout le temps ; la question « Qui conduit ? » disparaît. Il reste le rappel du premier lancement, et le retour automatique de la carte sur le camion après 5 s sans geste.
+
+**Jours de la semaine.** Les tournées changent selon le jour (grises le lundi et le jeudi, vertes le mardi et le vendredi, un autre secteur le mercredi). Chaque tournée porte ses jours ; l'accueil montre en haut la tournée du jour, prête à être refaite, ou dit qu'il n'y en a pas encore pour ce jour. À la fin d'un enregistrement, le jour où il a été fait est retenu d'office et l'appli demande le nom et les autres jours (« Plus tard » possible).
+
+**Écran couché.** Le téléphone est parfois à l'horizontale sur son support : la carte prend la gauche sur toute la hauteur, le panneau passe à droite, les fenêtres se font larges et basses. On peut tourner le téléphone en plein enregistrement. Contrôlé par `outils/essai-paysage.mjs` sur trois tailles d'écran (844×390, 760×340, 667×375).
+
+**Marche arrière en un appui.** Un troisième bouton entre les deux bacs. Elle sort donc de la liste « Marquer ici ». Repère pour plus tard : le conducteur a fait « une petite marche arrière puis demi-tour » vers 7 h 01 le 31/12 ; c'est dans sa trace, de quoi apprendre à la reconnaître toute seule.
+
+**Batterie** : 66 % à 6 h 47, soit plutôt 20 % par heure quand il sort de l'appli pour écrire.
 
 ### Étapes 2 à 7 : pas commencées

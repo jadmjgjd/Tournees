@@ -615,7 +615,8 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
 
   const SANS_MARGE = { top: 0, bottom: 0, left: 0, right: 0 };
   /** Le camion est placé dans le bas de la carte : on voit plus loin devant. */
-  const hautSuivi = () => Math.round(conteneur.clientHeight * 0.4);
+  // Écran debout : le camion aux 7/10 de la hauteur. Écran couché, la carte est basse : aux 6/10, au-dessus de la plaque de rue.
+  const hautSuivi = () => Math.round(conteneur.clientHeight * (conteneur.clientWidth > conteneur.clientHeight ? 0.2 : 0.4));
   /** Pose la caméra sur le camion, avec ce qu'il reste du retour en douceur. */
   const viser = (ici: { lon: number; lat: number }) => {
     carte.jumpTo({

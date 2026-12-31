@@ -5,7 +5,7 @@ import type { Carte } from './carte/carte';
 import type { SuiviRue } from './carte/rue';
 import type { TypeManoeuvre } from './guidage/parcours';
 import { JOURS } from './trace/jours';
-import { TYPES_MARQUE, distanceLisible, estCollecte, texteFinTour, type TypeMarque } from './trace/trace';
+import { TYPES_MARQUE, aSonBouton, distanceLisible, texteFinTour, type TypeMarque } from './trace/trace';
 
 export const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -25,6 +25,7 @@ export const el = {
   collecte: $('collecte'),
   bGauche: $<HTMLButtonElement>('b-gauche'),
   bDroite: $<HTMLButtonElement>('b-droite'),
+  bRecul: $<HTMLButtonElement>('b-recul'),
   annonce: $('annonce'),
   duJour: $('du-jour'),
   duJourTitre: $('du-jour-titre'),
@@ -166,9 +167,9 @@ export function choisirMarque(tour: number, aEnlever: string | null): Promise<Ty
       resolve(type);
     };
     el.choixMarques.replaceChildren(
-      // La collecte a ses deux boutons à elle : elle n'est pas dans cette liste.
+      // Les bacs et la marche arrière ont leurs boutons à eux : ils ne sont pas dans cette liste.
       ...(Object.keys(TYPES_MARQUE) as (keyof typeof TYPES_MARQUE)[])
-        .filter((type) => !estCollecte({ type }))
+        .filter((type) => !aSonBouton({ type }))
         .map((type) => {
         const b = document.createElement('button');
         b.type = 'button';
@@ -218,14 +219,20 @@ export function resumeTrace(distance: number, arrets: number, demiTours: number,
 }
 
 /** Remplit le bandeau de chiffres sous la carte : jusqu'à quatre cases « chiffre + mot ». */
+/** Téléphone couché : l'écran est large mais bas, le panneau passe à droite de la carte. */
+export const PAYSAGE = '(orientation: landscape) and (max-height: 540px)';
+
 export function majInstruments(cases: [string, string][]): void {
   el.instruments.hidden = false;
-  // Jusqu'à quatre cases sur une rangée ; au-delà, des rangées de trois.
-  const colonnes = cases.length > 4 ? 3 : cases.length;
+  // Téléphone debout : jusqu'à quatre cases sur une rangée ; au-delà, des rangées de trois.
+  // Téléphone couché : le panneau est étroit, deux cases par rangée.
+  const colonnes = window.matchMedia(PAYSAGE).matches ? 2 : cases.length > 4 ? 3 : cases.length;
   el.cases.forEach((c, i) => {
     const contenu = cases[i];
     c.hidden = !contenu;
     if (!contenu) return;
+    // Un trait à gauche sauf en début de rangée, un trait en haut sauf sur la première rangée.
+    c.dataset.bord = `${i % colonnes > 0 ? 'g' : ''}${i >= colonnes ? 'h' : ''}`;
     c.querySelector('dt')!.textContent = contenu[0];
     const valeur = c.querySelector('dd')!;
     valeur.textContent = contenu[1];
@@ -235,7 +242,6 @@ export function majInstruments(cases: [string, string][]): void {
     valeur.dataset.longueur = String(Math.min(8, 5 + Math.max(0, contenu[1].length - enGrand)));
   });
   el.instruments.style.gridTemplateColumns = `repeat(${colonnes}, minmax(0, 1fr))`;
-  el.instruments.dataset.rangees = String(Math.ceil(cases.length / colonnes));
 }
 
 /** Le cadran de vitesse. Sous 2 km/h, le GPS tremble plus que le camion ne bouge : on affiche zéro. */

@@ -208,7 +208,22 @@ function majCollecte(): void {
   const cotes = enregistreur?.cotesIci(Date.now()) ?? { gauche: false, droite: false };
   el.bGauche.setAttribute('aria-pressed', String(cotes.gauche));
   el.bDroite.setAttribute('aria-pressed', String(cotes.droite));
+  el.bRecul.setAttribute('aria-pressed', String(enregistreur?.reculNote(Date.now()) ?? false));
 }
+
+// Un appui : on a fait une marche arrière ici. Un deuxième appui au même endroit l'enlève.
+el.bRecul.addEventListener('click', () => {
+  if (!enCours() || !enregistreur) return;
+  const note = enregistreur.basculerRecul(Date.now());
+  if (note === null) {
+    dire('Pas encore de position : réessaie dans un instant.');
+    return;
+  }
+  dire(note ? 'Marche arrière notée.' : 'Marche arrière enlevée.');
+  majCollecte();
+  dessinerTrace();
+  void ecrire();
+});
 
 /** Un appui, un bac : note la collecte de ce côté à l'endroit où se trouve le camion. Un deuxième appui l'enlève. */
 function collecter(cote: Cote): void {

@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "verifier": "npm run build && python3 outils/ville-essai.py /tmp/ville-essai.pmtiles /tmp/tournee-essai.json && node outils/essai-navigateur.mjs dist /tmp/ville-essai.pmtiles /tmp/tournee-essai.json /tmp/captures && node outils/essai-recentrage.mjs dist /tmp/ville-essai.pmtiles /tmp/tournee-essai.json /tmp/captures",
+    "verifier": "npm run build && python3 outils/ville-essai.py /tmp/ville-essai.pmtiles /tmp/tournee-essai.json && node outils/essai-navigateur.mjs dist /tmp/ville-essai.pmtiles /tmp/tournee-essai.json /tmp/captures && node outils/essai-recentrage.mjs dist /tmp/ville-essai.pmtiles /tmp/tournee-essai.json /tmp/captures && node outils/essai-paysage.mjs dist /tmp/ville-essai.pmtiles /tmp/tournee-essai.json /tmp/captures && node outils/essai-paysage.mjs dist /tmp/ville-essai.pmtiles /tmp/tournee-essai.json /tmp/captures 760 340",
     "video": "npm run build && python3 outils/ville-essai.py /tmp/ville-essai.pmtiles /tmp/tournee-essai.json && node outils/video-demo.mjs dist /tmp/ville-essai.pmtiles /tmp/tournee-essai.json /tmp/video /tmp/tournees-apercu.mp4"
   },
   "dependencies": {

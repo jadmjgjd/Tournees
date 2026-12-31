@@ -59,9 +59,20 @@ await page.click('#b-marquer');
 await pause(400);
 resultat.choixMarques = await page.$$eval('#choix-marques button', (b) => b.map((x) => x.textContent));
 await capture('3b-marquer.png');
-await page.evaluate(() => [...document.querySelectorAll('#choix-marques button')].find((b) => b.textContent === 'Marche arrière').click());
+await page.evaluate(() => [...document.querySelectorAll('#choix-marques button')].find((b) => b.textContent === 'Attention, passage difficile').click());
 await pause(300);
 resultat.apresMarque = await n.message();
+// La marche arrière a son bouton à elle : un appui la note, un autre l'enlève, un troisième la remet.
+const reculAllume = () => page.$eval('#b-recul', (b) => b.getAttribute('aria-pressed'));
+await page.tap('#b-recul');
+await pause(250);
+resultat.recul = [`${await n.message()} (${await reculAllume()})`];
+await page.tap('#b-recul');
+await pause(250);
+resultat.recul.push(`${await n.message()} (${await reculAllume()})`);
+await page.tap('#b-recul');
+await pause(250);
+resultat.recul.push(`${await n.message()} (${await reculAllume()})`);
 // Fin du premier tour : c'est le premier choix de la liste. Au deuxième passage, la liste propose le deuxième tour
 // et permet d'enlever ce qu'on vient de poser.
 await page.click('#b-marquer');
@@ -78,7 +89,7 @@ await pause(200);
 resultat.signalGps = await texte('#gps-court');
 await attendre(2);
 // Toujours à l'arrêt : un appui pour le bac à droite, un pour le bac à gauche, puis on se ravise pour la gauche.
-const allumes = () => page.$$eval('#collecte button', (b) => b.map((x) => `${x.textContent.trim()}: ${x.getAttribute('aria-pressed')}`).join(' | '));
+const allumes = () => page.$$eval('#b-gauche, #b-droite', (b) => b.map((x) => `${x.textContent.trim()}: ${x.getAttribute('aria-pressed')}`).join(' | '));
 await page.tap('#b-droite');
 await pause(300);
 resultat.apresBacDroite = `${await n.message()} || ${await allumes()}`;

@@ -126,15 +126,19 @@
         </div>
       </dl>
 
-      <!-- Pendant l'enregistrement : un appui pour dire de quel côté sont les bacs. À gauche du pouce, à droite du pouce. -->
+      <!-- Pendant l'enregistrement, un seul appui : les bacs à gauche, les bacs à droite, et entre les deux la marche arrière. -->
       <div id="collecte" hidden>
         <button id="b-gauche" type="button" aria-pressed="false">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h15v3h-15zM6.5 9l1.3 11h8.4L17.5 9" /></svg>
           <span>Bac à gauche</span>
         </button>
+        <button id="b-recul" type="button" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20V9a5 5 0 0 1 10 0v3M13.5 9.5 17 13l3.5-3.5" /></svg>
+          <span>Marche arrière</span>
+        </button>
         <button id="b-droite" type="button" aria-pressed="false">
-          <span>Bac à droite</span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h15v3h-15zM6.5 9l1.3 11h8.4L17.5 9" /></svg>
+          <span>Bac à droite</span>
         </button>
       </div>
 

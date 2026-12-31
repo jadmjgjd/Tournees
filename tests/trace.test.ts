@@ -937,3 +937,26 @@ describe('jours d\'une tournée dans la fiche', () => {
     expect((await new JournalTraces(stockage).lister())[0].jours).toBeUndefined();
   });
 });
+
+describe('marche arrière en un appui', () => {
+  it('un appui la note ici, un deuxième l\'enlève, et plus loin c\'en est une autre', () => {
+    const e = new Enregistreur();
+    expect(e.basculerRecul(T0)).toBeNull();
+    const c = new Camion(e).rouler(10, 6, 90).attendre(6);
+    expect(e.reculNote(c.t)).toBe(false);
+    expect(e.basculerRecul(c.t)).toBe(true);
+    expect(e.reculNote(c.t + 1000)).toBe(true);
+    expect(e.marques.map(texteMarque)).toEqual(['Marche arrière']);
+    expect(e.basculerRecul(c.t + 2000)).toBe(false);
+    expect(e.marques).toHaveLength(0);
+    e.basculerRecul(c.t + 3000);
+    c.rouler(8, 6, 90).attendre(6);
+    expect(e.reculNote(c.t)).toBe(false);
+    expect(e.basculerRecul(c.t)).toBe(true);
+    expect(e.marques).toHaveLength(2);
+    // Elle ne se mélange pas avec les bacs, ni avec ce qu'on enlève depuis « Marquer ici ».
+    e.basculerCollecte(c.t, 'droite');
+    expect(e.marqueIci(c.t)).toBeUndefined();
+    expect(e.cotesIci(c.t)).toEqual({ gauche: false, droite: true });
+  });
+});

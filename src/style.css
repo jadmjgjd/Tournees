@@ -680,19 +680,19 @@ main {
   padding: 10px 4px 10px 14px;
 }
 
-#instruments div + div {
+/* Les traits entre les cases : à gauche (g), en haut (h), ou les deux. */
+#instruments div[data-bord='g'] {
   box-shadow: inset 2px 0 0 var(--nuit);
 }
 
-/* Sur deux rangées de trois : un trait entre les rangées, et pas de trait à gauche de la première case de chaque rangée. */
-#instruments[data-rangees='2'] div:nth-child(n + 4) {
+#instruments div[data-bord='h'] {
+  box-shadow: inset 0 2px 0 var(--nuit);
+}
+
+#instruments div[data-bord='gh'] {
   box-shadow:
     inset 2px 0 0 var(--nuit),
     inset 0 2px 0 var(--nuit);
-}
-
-#instruments[data-rangees='2'] div:nth-child(4) {
-  box-shadow: inset 0 2px 0 var(--nuit);
 }
 
 #instruments dt {
@@ -934,6 +934,9 @@ li[data-etat='alerte'] .voyant::before {
   display: grid;
   gap: 14px;
   width: min(100%, 420px);
+  /* Jamais plus haut que l'écran : si la liste est longue, c'est elle qui défile. */
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
   padding: 24px 22px 26px;
   border-radius: 28px;
   background: var(--tableau);
@@ -1026,11 +1029,12 @@ body.en-route main {
   padding-top: 12px;
 }
 
-/* Les deux boutons de collecte : juste sous la carte, chacun de son côté, assez gros pour un pouce ganté. */
+/* Les boutons à un appui, juste sous la carte : bac à gauche, marche arrière, bac à droite.
+   Chacun de son côté, assez gros pour un pouce ganté. */
 #collecte {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  grid-template-columns: 1fr 0.9fr 1fr;
+  gap: 8px;
 }
 
 #collecte[hidden] {
@@ -1039,24 +1043,25 @@ body.en-route main {
 
 #collecte button {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  min-height: 72px;
-  padding: 8px 10px;
+  gap: 3px;
+  min-height: 78px;
+  padding: 6px 4px;
   border: 3px solid transparent;
-  border-radius: 22px;
+  border-radius: 20px;
   background: var(--tableau);
   box-shadow: 0 5px 0 var(--tranche);
-  font-size: 19px;
+  font-size: 15px;
   font-weight: 900;
   line-height: 1.1;
 }
 
 #collecte svg {
   flex: none;
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   fill: none;
   stroke: #58dd9a;
   stroke-width: 2.4;
@@ -1064,11 +1069,21 @@ body.en-route main {
   stroke-linejoin: round;
 }
 
-/* Allumé : la collecte de ce côté est notée pour l'endroit où l'on est. Un nouvel appui l'enlève. */
+#b-recul svg {
+  stroke: var(--soleil);
+}
+
+/* Allumé : c'est noté pour l'endroit où l'on est. Un nouvel appui l'enlève. */
 #collecte button[aria-pressed='true'] {
   border-color: #58dd9a;
   background: #1c6b47;
   box-shadow: 0 5px 0 #124a31;
+}
+
+#collecte #b-recul[aria-pressed='true'] {
+  border-color: var(--soleil);
+  background: #6b4f10;
+  box-shadow: 0 5px 0 #4a3608;
 }
 
 #collecte button[aria-pressed='true'] svg {
@@ -1135,7 +1150,155 @@ body.guidage #controles {
   display: none;
 }
 
-@media (min-width: 760px) {
+/* ── Téléphone couché sur son support : la carte à gauche sur toute la hauteur, le panneau à droite. ── */
+@media (orientation: landscape) and (max-height: 540px) {
+  body.en-route {
+    flex-direction: row;
+    padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  }
+
+  body.en-route #carte {
+    height: 100dvh;
+  }
+
+  body.en-route main {
+    width: 248px;
+    height: 100dvh;
+    justify-content: center;
+    gap: 10px;
+    padding: 10px 10px calc(10px + env(safe-area-inset-bottom));
+    overflow-y: auto;
+  }
+
+  /* Les voyants techniques n'ont pas la place ici : la pastille du GPS reste lisible sur le bouton d'arrêt. */
+  body.en-route #controles {
+    display: none;
+  }
+
+  /* Panneau étroit : les deux bacs côte à côte, la marche arrière dessous sur toute la largeur. */
+  #collecte {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  #collecte button {
+    min-height: 66px;
+  }
+
+  #collecte #b-recul {
+    order: 3;
+    grid-column: 1 / -1;
+    flex-direction: row;
+    gap: 8px;
+    min-height: 42px;
+  }
+
+  #collecte svg {
+    width: 26px;
+    height: 26px;
+  }
+
+  #instruments div {
+    padding: 7px 4px 7px 10px;
+  }
+
+  body.en-route #b-essai {
+    min-height: 50px;
+    font-size: 17px;
+  }
+
+  /* Sur la carte : la consigne laisse libre la colonne de boutons ronds, qui se serrent. */
+  #haut {
+    right: 70px;
+    max-width: 460px;
+  }
+
+  #annonce {
+    max-width: 100%;
+  }
+
+  #consigne-principale {
+    min-height: 72px;
+    padding: 8px 14px 8px 10px;
+  }
+
+  #vues {
+    gap: 8px;
+  }
+
+  body.en-route .rond {
+    width: 50px;
+    height: 50px;
+  }
+
+  body.en-route .rond svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  #vitesse {
+    transform: scale(0.85);
+    transform-origin: bottom left;
+  }
+
+  #b-marquer {
+    bottom: 92px;
+  }
+
+  /* Les fenêtres : larges et basses, avec les choix sur trois colonnes. */
+  .voile {
+    padding: 6px;
+  }
+
+  .carton {
+    width: min(100%, 640px);
+    max-height: calc(100dvh - 12px);
+    gap: 8px;
+    padding: 14px 16px;
+  }
+
+  .carton h2 {
+    font-size: 20px;
+  }
+
+  .carton p {
+    margin: 0;
+    font-size: 16px;
+  }
+
+  .carton button {
+    min-height: 46px;
+  }
+
+  .carton .grille {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  .carton .grille button {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  /* Oui et non côte à côte : une rangée de gagnée. */
+  #confirmation .carton {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  #confirmation .carton > :not(button) {
+    grid-column: 1 / -1;
+  }
+
+  #champ {
+    min-height: 46px;
+    font-size: 18px;
+  }
+
+  #choix-jours button {
+    min-height: 42px;
+  }
+}
+
+@media (min-width: 760px) and (min-height: 541px) {
   main {
     width: min(100%, 640px);
     margin-inline: auto;
