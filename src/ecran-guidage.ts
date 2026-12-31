@@ -11,7 +11,7 @@ import type { ServiceEcran } from './services/ecran';
 import type { Position, ServicePosition } from './services/position';
 import type { ServiceVoix } from './services/voix';
 import { dureesConnues, type FicheTrace, type JournalTraces } from './trace/journal';
-import { capVers, distanceLisible } from './trace/trace';
+import { capVers, distanceLisible, precisionLisible, tropFloue } from './trace/trace';
 import { demander, dire, el, fleche, heure, majInstruments, majPlaque, majVitesse } from './ui';
 
 /** Au-dessus de 5 km/h, celui qui conduit ne peut rien toucher. */
@@ -44,6 +44,8 @@ interface GuidageActif {
   /** Les endroits marqués déjà annoncés à la voix. */
   marquesDites: Set<string>;
   virageMontre: number | null;
+  /** Vrai tant que le GPS donne des positions trop floues pour s'y fier. */
+  flou: boolean;
   /** Le temps passé, le temps qui reste et le retard sur l'habitude. */
   temps: SuiviTemps;
   fiche: FicheTrace;
@@ -145,6 +147,14 @@ function annoncer(a: GuidageActif, e: EtatGuidage): void {
 function surPosition(p: Position): void {
   const a = actif;
   if (!a) return;
+  // Une position trop floue (au retour dans l'appli, par exemple) ferait croire qu'on a quitté le parcours :
+  // on l'ignore, le camion et la consigne restent où ils étaient.
+  if (tropFloue(p)) {
+    if (!a.flou) dire(`GPS imprécis (${precisionLisible(p.precision)}) : j'attends une meilleure position.`);
+    a.flou = true;
+    return;
+  }
+  a.flou = false;
   a.derniere = p;
   const e = a.guidage.maj(p, p.horodatage);
   const etaitTermine = a.etat?.termine ?? false;
@@ -228,6 +238,7 @@ export async function lancerGuidage(fiche: FicheTrace, essai: boolean, dep: Depe
     dites: new Map(),
     marquesDites: new Set(),
     virageMontre: null,
+    flou: false,
     temps,
     fiche,
     dep,

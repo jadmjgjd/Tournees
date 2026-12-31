@@ -89,6 +89,21 @@ await page.tap('#b-gauche');
 await pause(300);
 resultat.apresAnnulation = `${await n.message()} || ${await allumes()}`;
 await attendre(2);
+// Vu sur le terrain : au retour dans l'appli, l'iPhone donne d'abord une position à deux kilomètres près, ailleurs.
+// Le camion ne doit pas y aller ; il doit rejoindre la vraie position dès qu'elle revient.
+const centreCarte = () => page.$eval('[data-camera]', (c) => c.dataset.camera.split(' ').slice(2).join(' '));
+const avantFlou = { centre: await centreCarte(), rue: await texte('#rue-nom'), chiffres: (await texte('#instruments')).replace(/Durée \S+ /, '') };
+await n.gps(surRueEstOuest(1, 320), 7, 45, 2095);
+await pause(1500);
+resultat.gpsFlou = {
+  message: await n.message(),
+  signal: await texte('#gps-court'),
+  camionReste: (await centreCarte()) === avantFlou.centre && (await texte('#rue-nom')) === avantFlou.rue,
+  rienDePlusDansLaTrace: (await texte('#instruments')).replace(/Durée \S+ /, '') === avantFlou.chiffres,
+};
+await capture('3e-gps-flou.png');
+await attendre(2);
+resultat.gpsFlou.apresRetour = await texte('#gps-court');
 resultat.pendantArret = await texte('#instruments');
 await page.click('#b-tout');
 await pause(900);

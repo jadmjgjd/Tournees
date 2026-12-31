@@ -116,7 +116,8 @@ Vérifié dans l'espace de travail (Chrome sans écran, carte d'essai fabriquée
 - le recentrage de la carte : 26 contrôles avec de vrais gestes de doigt (`outils/essai-recentrage.mjs`) ;
 - les deux boutons de collecte, le bac annoncé du bon côté en guidage ;
 - les fins de tour, les temps (passé, reste, retard) pendant le guidage ;
-- 149 tests automatiques.
+- une position très floue qui ne déplace pas le camion ;
+- 150 tests automatiques.
 
 Pas encore vérifié, parce que seul un vrai iPhone peut le dire :
 
@@ -219,5 +220,16 @@ Toujours sur la branche `bacs-et-gps`, toujours pas en ligne.
 - **« Mieux vaut plus de points que moins. »** Certains jours un bac est sorti, d'autres non. Règle retenue : un point de collecte vu une fois reste dans la base ; on ne retire rien parce qu'il était vide un jour. À faire : pouvoir ajouter des bacs pendant qu'on refait une tournée (aujourd'hui les boutons de bac n'existent que pendant l'enregistrement), et réunir plusieurs enregistrements d'une même tournée.
 - **Les temps.** Avant de partir : la durée habituelle de la tournée. Pendant : temps passé, temps restant, heure de fin, retard ou avance. La référence est l'allure de l'enregistrement, ramenée à la durée habituelle. La durée habituelle est la moyenne de toutes les fois où la tournée a été faite en entier, sans les exceptions : une fois qui s'écarte de plus d'un quart de la durée du milieu ne compte pas (avec une ou deux fois seulement, tout compte). Chaque tournée refaite en entier avec le guidage est gardée dans sa fiche. Sous deux minutes d'écart, l'appli dit « À l'heure ». Le temps restant ne change pas avec le retard ; c'est l'heure de fin qui recule.
 - **Arrière-plan.** Demandé : que l'appli continue quand on la quitte. Impossible pour une appli web sur iPhone (vérifié de nouveau le 31/12) : le GPS s'arrête dès qu'elle n'est plus à l'écran. Ce qui existe : reprise automatique dans la même tournée au retour (jusqu'à 2 h). Ce qui comblerait les trous : lire le fichier d'Open GPX Tracker, qui tourne en arrière-plan, et y prendre les positions qui manquent. À faire. Une vraie appli iPhone demanderait un Mac et un compte développeur Apple payant.
+
+
+### Première capture d'écran d'un vrai iPhone (31/12, 6 h 26)
+
+Après 1 h 19 d'enregistrement (12,3 km, 50 arrêts), dans Safari, sans installation sur l'écran d'accueil.
+
+Ce qui marche sur le vrai téléphone : la vraie carte de Grenoble s'affiche (rues, bâtiments, l'Isère), l'écran reste allumé, une voix française est trouvée, l'enregistrement reprend quand on revient dans l'appli.
+
+**Bug vu** : le camion dessiné au milieu de l'Isère, relié à la trace par un long trait droit, avec « GPS ±2095 m ». Le conducteur : « ça arrive quand je quitte et que je rouvre une fois ailleurs ». Cause : au retour dans l'appli, l'iPhone donne d'abord une position très approximative, le temps de retrouver les satellites. La version en ligne ne l'enregistre pas (au-delà de 50 m de flou, une position est écartée) mais dessine quand même le camion dessus. Corrigé sur la branche : une position trop floue ne déplace plus le camion, ni pendant l'enregistrement ni pendant le guidage (où elle faisait croire à une sortie de parcours), et un message le dit. Rejoué dans le navigateur avec une position à ±2095 m. À vérifier sur son fichier : que la trace enregistrée n'a pas de faux point à cet endroit.
+
+**Batterie** : 95 % à 5 h 07, 73 % à 6 h 26, soit environ 16 % par heure. Trop pour une tournée de six heures sans être branché. À regarder : dessiner la carte moins souvent par seconde.
 
 ### Étapes 2 à 7 : pas commencées

@@ -83,6 +83,12 @@ export function placeDuBac(m: Marque): { lat: number; lon: number } {
   };
 }
 
+/** Vrai si cette position est trop floue pour qu'on s'y fie : elle n'est ni enregistrée ni dessinée. */
+export const tropFloue = (p: { precision: number }) => !(p.precision <= REGLAGES.precisionMax);
+
+/** « ± 30 m », « ± 2 km » : la précision d'une position, en clair. */
+export const precisionLisible = (metres: number) => (metres >= 1000 ? `± ${Math.round(metres / 1000)} km` : `± ${Math.round(metres)} m`);
+
 /** « 1er », « 2e », « 3e »… */
 export const rang = (n: number) => (n === 1 ? '1er' : `${n}e`);
 
@@ -247,7 +253,7 @@ export class Enregistreur implements EtatEnregistreur {
    * restent là-bas, c'est que le camion y est vraiment : elles sont alors prises toutes les trois.
    */
   ajouter(pos: Position): PointTrace | null {
-    if (!(pos.precision <= REGLAGES.precisionMax)) {
+    if (tropFloue(pos)) {
       this.rejetees += 1;
       return null;
     }

@@ -22,7 +22,7 @@ import { PositionNavigateur, type ErreurPosition, type Position } from './servic
 import { StockageIndexedDB } from './services/stockage';
 import { VoixNavigateur, type EtatVoix } from './services/voix';
 import { dureesConnues, JournalTraces, type FicheTrace } from './trace/journal';
-import { Enregistreur, distanceLisible, dureeLisible, estCollecte, placeDuBac, texteMarque, type Cote, type TypeMarque } from './trace/trace';
+import { Enregistreur, distanceLisible, dureeLisible, estCollecte, placeDuBac, precisionLisible, texteMarque, tropFloue, type Cote, type TypeMarque } from './trace/trace';
 import { choisirMarque, chrono, demander, demanderTexte, deux, dire, el, heure, installee, majInstruments, majPlaque, majVitesse, mo, pluriel, resumeTrace, version, voyant } from './ui';
 
 const NOM_CARTE = 'grenoble';
@@ -55,6 +55,8 @@ let enregistreur: Enregistreur | null = null;
 let ficheTrace: FicheTrace | null = null;
 /** Vrai si c'est un collègue qui conduit : celui qui tient le téléphone peut alors tout toucher. */
 let passager = false;
+/** Vrai tant que le GPS donne des positions trop floues : le message n'est dit qu'une fois par épisode. */
+let flouSignale = false;
 /** Combien de fois l'affichage de la carte a eu un raté pendant un enregistrement, sans l'arrêter. */
 let pannesCarte = 0;
 let ligne: [number, number][] = [];
@@ -393,6 +395,11 @@ function surPosition(p: Position): void {
       pannesCarte += 1;
     }
   }
+  // Au retour dans l'appli, l'iPhone donne d'abord un endroit très approximatif (à deux kilomètres près, vu sur le
+  // terrain), le temps de retrouver les satellites. Cette position-là n'est pas enregistrée, et le camion n'y va pas.
+  const floue = tropFloue(p);
+  if (floue && !flouSignale) dire(`GPS imprécis (${precisionLisible(p.precision)}) : le camion reste à sa dernière bonne position.`);
+  flouSignale = floue;
   // Le camion est dessiné là où le tracker le juge vraiment : pas sur un saut du GPS, et sans trembler à l'arrêt.
   // Quand le GPS ne donne ni vitesse ni cap, on prend ceux que le tracker a déduits du déplacement.
   const ou = enregistreur.affichage;
@@ -410,7 +417,8 @@ function surPosition(p: Position): void {
   // Le point est déjà noté. Si la carte a un raté (elle peut perdre son dessin au retour de l'arrière-plan),
   // l'enregistrement continue quand même.
   try {
-    if (carte) {
+    // Tant qu'aucune bonne position n'est arrivée, on ne dessine pas le camion au hasard.
+    if (carte && (ou || !floue)) {
       carte.verrouiller(roule());
       carte.montrerPosition(complete);
       // La rue est notée dans la trace : c'est elle qui sera annoncée quand on refera la tournée.
@@ -421,8 +429,8 @@ function surPosition(p: Position): void {
   }
   const n = essai.positions;
   // La qualité du signal reste sous les yeux : au-delà de 20 m, les arrêts sont moins bien placés.
-  el.gpsCourt.textContent = `GPS ±${Math.round(p.precision)} m`;
-  voyant('c-gps', p.precision <= 20 ? 'ok' : 'alerte', `Précision ± ${Math.round(p.precision)} m, ${n} position${n > 1 ? 's reçues' : ' reçue'}.`);
+  el.gpsCourt.textContent = `GPS ${precisionLisible(p.precision).replace('± ', '±')}`;
+  voyant('c-gps', p.precision <= 20 ? 'ok' : 'alerte', `Précision ${precisionLisible(p.precision)}, ${n} position${n > 1 ? 's reçues' : ' reçue'}.`);
   if (n === 1) void ecrire();
 }
 

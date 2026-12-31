@@ -611,7 +611,8 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
   });
   // L'état de la caméra, lisible de l'extérieur : il sert aux essais automatiques.
   carte.on('moveend', () => {
-    conteneur.dataset.camera = `${carte.getZoom().toFixed(2)} ${carte.getPitch().toFixed(0)}`;
+    const centre = carte.getCenter();
+    conteneur.dataset.camera = `${carte.getZoom().toFixed(2)} ${carte.getPitch().toFixed(0)} ${centre.lat.toFixed(5)} ${centre.lng.toFixed(5)}`;
   });
 
   const SANS_MARGE = { top: 0, bottom: 0, left: 0, right: 0 };

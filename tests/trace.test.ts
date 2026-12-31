@@ -807,3 +807,23 @@ describe('passages : les fois où la tournée a été refaite', () => {
     expect(f.passages).toEqual([{ debut: Date.parse('2027-01-03T04:00:00.000Z'), dureeS: 18000 }]);
   });
 });
+
+describe('position très floue au retour dans l\'appli', () => {
+  it('n\'est pas enregistrée et ne déplace pas le camion ; la vraie position reprend ensuite, même loin', () => {
+    const e = new Enregistreur();
+    const c = new Camion(e).rouler(10, 6, 90);
+    const avant = { ...e.affichage! };
+    const points = e.points.length;
+    // À 2 km de là, à 2 km près : l'iPhone n'a pas encore retrouvé les satellites.
+    e.ajouter({ lat: c.lat + 0.018, lon: c.lon + 0.01, precision: 2095, cap: null, vitesse: null, horodatage: c.t + 1000 });
+    e.ajouter({ lat: c.lat + 0.017, lon: c.lon + 0.011, precision: 1400, cap: null, vitesse: null, horodatage: c.t + 2000 });
+    expect(e.affichage).toEqual(avant);
+    expect(e.points).toHaveLength(points);
+    expect(e.rejetees).toBe(2);
+    // Vingt secondes plus tard, le GPS est revenu : le camion a fait 150 m entre-temps.
+    const vraie = { lat: c.lat, lon: c.lon + 150 / mParDegLon(c.lat), precision: 6, cap: 90, vitesse: 6, horodatage: c.t + 20000 };
+    expect(e.ajouter(vraie)).not.toBeNull();
+    expect(distance(e.affichage!, vraie)).toBeLessThan(1);
+    expect(e.sauts).toBe(0);
+  });
+});

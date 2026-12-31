@@ -66,8 +66,8 @@ export async function ouvrir({ site, carte, port = 4179, largeur = 390, hauteur 
 
   // Le GPS simulé donne aussi la vitesse et le cap, comme celui d'un téléphone.
   const emulation = await page.createCDPSession();
-  const gps = (point, vitesse = 0, cap = null) =>
-    emulation.send('Emulation.setGeolocationOverride', { latitude: point.latitude, longitude: point.longitude, accuracy: 5, speed: vitesse, ...(cap === null ? {} : { heading: cap }) });
+  const gps = (point, vitesse = 0, cap = null, precision = 5) =>
+    emulation.send('Emulation.setGeolocationOverride', { latitude: point.latitude, longitude: point.longitude, accuracy: precision, speed: vitesse, ...(cap === null ? {} : { heading: cap }) });
 
   const texte = (sel) => page.$eval(sel, (e) => (e.hidden || e.closest('[hidden]') ? null : e.textContent.trim().replace(/\s+/g, ' ')));
   return {
