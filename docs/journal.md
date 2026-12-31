@@ -172,4 +172,23 @@ Une page publiée dans Claude ne peut pas servir d'appli : elle n'a pas le droit
 
 Premier essai sur le vrai site, premier bug : « Téléchargement incomplet ». Le serveur de GitHub compresse la carte à l'envoi ; la taille qu'il annonce est celle du paquet compressé, et l'appli la comparait aux octets reçus une fois décompressés. Correction : l'appli se fie à la carte elle-même (son en-tête PMTiles dit où elle finit) et refuse ce qui n'est pas une carte (page d'erreur, portail Wi-Fi). Le serveur d'essai compresse maintenant la carte comme le vrai site, pour que ce cas soit rejoué à chaque vérification, et la mise en ligne contrôle la vraie carte avec la même règle avant de publier.
 
+Vérifié sur le vrai site avec un navigateur distant : la carte de 31 Mo se télécharge en entier. Ce navigateur ne sait pas dessiner les cartes (pas de WebGL) : l'affichage de la vraie carte de Grenoble n'a donc encore été vu par personne. Le message d'échec ne confond plus téléchargement et affichage.
+
+La version de l'appli est écrite en bas de l'accueil (« Version du 31/12 à 04:47 ») et dans le résultat technique : on sait quelle version tourne sur le téléphone. Une page déjà ouverte garde l'ancienne version jusqu'à sa prochaine ouverture.
+
+### Première tournée avec l'appli (31/12)
+
+Le conducteur enregistre sa tournée du 31/12 avec l'appli, Open GPX Tracker tournant en secours. Rien n'a encore été vu sur un vrai iPhone ; voici ce qui a été renforcé avant, en pensant aux pannes les plus probables.
+
+- **GPS muet** : sur iPhone, le suivi de position peut se taire au retour de l'appli à l'écran. Il est relancé à chaque retour à l'écran, et dès qu'il reste 15 s sans rien donner. Le nombre de relances est dans le résultat technique.
+- **Un raté d'affichage n'arrête plus l'enregistrement** : le point est noté d'abord, la carte ensuite ; si la carte a un problème, l'enregistrement continue et le raté est compté.
+- **Reprise après fermeture** : jusqu'à 2 heures (15 minutes avant), pour qu'une pause au dépôt ne coupe pas la tournée en deux traces.
+- **Écriture** : ce qui reste à écrire est calculé d'après ce que la fiche a réellement rangé ; une écriture ratée est rejouée à la suivante, sans trou ni doublon.
+- **Écran** : si l'appli n'arrive pas à garder l'écran allumé, elle dit quel réglage du téléphone le fait (Verrouillage automatique sur Jamais).
+
+Consignes données au conducteur : Open GPX Tracker en secours, verrouillage automatique sur Jamais, téléphone branché et à la verticale, « Position exacte » activée, ne jamais supprimer l'icône (cela efface les tournées).
+
+Règle pour la suite : pas d'envoi sur `main` pendant qu'il roule, sauf correction sûre et vérifiée. Une nouvelle version arrive sur son téléphone au prochain lancement et recharge la page une fois.
+
+
 ### Étapes 2 à 7 : pas commencées

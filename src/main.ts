@@ -32,7 +32,8 @@ const ANNONCES_MIN = [5, 10, 20, 30];
 /** Au-dessus de 5 km/h, celui qui conduit ne peut rien toucher. */
 const VITESSE_MAX_BOUTONS = 1.4;
 /** Une appli fermée depuis moins de 15 minutes reprend son enregistrement toute seule. */
-const REPRISE_MAX_MS = 15 * 60 * 1000;
+/** Si l'appli a été fermée depuis moins longtemps que ça, l'enregistrement reprend dans la même tournée (une pause au dépôt ne la coupe pas en deux). */
+const REPRISE_MAX_MS = 2 * 60 * 60 * 1000;
 const PAS_ECRITURE_MS = 15000;
 
 const stockage = new StockageIndexedDB();
@@ -53,7 +54,8 @@ let enregistreur: Enregistreur | null = null;
 let ficheTrace: FicheTrace | null = null;
 /** Vrai si c'est un collègue qui conduit : celui qui tient le téléphone peut alors tout toucher. */
 let passager = false;
-let ecrits = 0;
+/** Combien de fois l'affichage de la carte a eu un raté pendant un enregistrement, sans l'arrêter. */
+let pannesCarte = 0;
 let ligne: [number, number][] = [];
 let derniere: Position | null = null;
 let horloge: number | null = null;
@@ -153,12 +155,24 @@ async function afficherCarte(): Promise<boolean> {
   return true;
 }
 
+/** Vrai si ce navigateur ne sait pas dessiner la carte (WebGL absent ou coupé) : la retélécharger n'y changerait rien. */
+const sansDessin = (e: unknown) => e instanceof Error && /webgl/i.test(e.message);
+const echecAffichage = (e: unknown) =>
+  sansDessin(e)
+    ? "La carte est sur le téléphone, mais ce navigateur ne sait pas la dessiner (WebGL coupé). Ouvre l'appli dans Safari."
+    : "La carte enregistrée ne s'ouvre pas. Télécharge-la de nouveau.";
+
+/** Quand l'appli n'arrive pas à garder l'écran allumé : le réglage du téléphone qui le fait à sa place. */
+const ECRAN_A_REGLER =
+  "L'appli n'arrive pas à garder l'écran allumé. Dans Réglages, Luminosité et affichage, mets Verrouillage automatique sur Jamais.";
+
 async function preparerCarte(): Promise<void> {
   carteVueSansReseau = (await stockage.lire<boolean>('carte-vue-sans-reseau')) ?? false;
   try {
     if (await afficherCarte()) return;
-  } catch {
-    voyant('c-carte', 'ko', "La carte enregistrée ne s'ouvre pas. Télécharge-la de nouveau.");
+  } catch (e) {
+    voyant('c-carte', 'ko', echecAffichage(e));
+    if (sansDessin(e)) return;
   }
   if (!navigator.onLine) {
     voyant('c-carte', 'ko', 'Pas de carte sur le téléphone et pas de réseau. Reviens avec du réseau.');
@@ -181,10 +195,18 @@ el.bCarte.addEventListener('click', async () => {
     await telechargerCarte(stockage, NOM_CARTE, URL_CARTE, (recu, total) => {
       voyant('c-carte', 'attente', total ? `Téléchargement : ${mo(recu)} / ${mo(total)} Mo` : `Téléchargement : ${mo(recu)} Mo`);
     });
+  } catch (e) {
+    voyant('c-carte', 'ko', `Téléchargement raté : ${e instanceof Error ? e.message : 'erreur'}. Réessaie.`);
+    el.bCarte.disabled = false;
+    return;
+  }
+  // La carte est arrivée. Si elle ne s'affiche pas, ce n'est plus le téléchargement qui est en cause.
+  try {
     await afficherCarte();
     dire('Carte enregistrée sur le téléphone.');
   } catch (e) {
-    voyant('c-carte', 'ko', `Téléchargement raté : ${e instanceof Error ? e.message : 'erreur'}. Réessaie.`);
+    voyant('c-carte', 'ko', echecAffichage(e));
+    if (sansDessin(e)) el.bCarte.hidden = true;
   } finally {
     el.bCarte.disabled = false;
   }
@@ -259,7 +281,7 @@ const textesGps: Record<ErreurPosition, string> = {
 function contexte(): Contexte {
   const source = enregistreur ?? ficheTrace;
   return {
-    appareil: decrireAppareil(navigator.userAgent),
+    appareil: `${decrireAppareil(navigator.userAgent)} | ${version()} | GPS relancé ${position.relances} fois | ratés d'affichage: ${pannesCarte}`,
     installee: installee(),
     carteOk: carte !== null,
     carteMo: fiche ? mo(fiche.taille) : null,
@@ -286,9 +308,8 @@ function ecrire(): Promise<void> {
     .then(async () => {
       if (essai) await stockage.ecrire('essai', { essai, sauveLe: t });
       if (enregistreur && ficheTrace) {
-        const nouveaux = enregistreur.points.slice(ecrits);
-        ecrits += nouveaux.length;
-        await journal.ajouter(ficheTrace, nouveaux, enregistreur, t);
+        // La fiche sait combien de points sont déjà rangés : une écriture ratée est donc rejouée la fois suivante.
+        await journal.ajouter(ficheTrace, enregistreur.points.slice(ficheTrace.points), enregistreur, t);
       }
     })
     .catch(() => {
@@ -299,8 +320,7 @@ function ecrire(): Promise<void> {
 
 function majEcran(): void {
   if (!essai) return;
-  if (!essai.ecranSupporte) voyant('c-ecran', 'ko', "Ce téléphone ne laisse pas l'appli garder l'écran allumé.");
-  else if (!essai.ecranObtenu) voyant('c-ecran', 'ko', "Le téléphone a refusé de garder l'écran allumé.");
+  if (!essai.ecranSupporte || !essai.ecranObtenu) voyant('c-ecran', 'ko', ECRAN_A_REGLER);
   else if (essai.ecranPertes > 0) voyant('c-ecran', 'alerte', `Écran repris par le téléphone ${essai.ecranPertes} fois.`);
   else voyant('c-ecran', 'ok', essai.fin === null ? "L'écran reste allumé." : "L'écran est resté allumé tout du long.");
 }
@@ -326,19 +346,29 @@ function surPosition(p: Position): void {
   const garde = enregistreur.ajouter(p);
   if (garde) {
     ligne.push([garde.lon, garde.lat]);
-    // Le trait est redessiné à chaque point : il reste collé à la flèche.
-    if (ligne.length < 4000 || ligne.length % 3 === 0) dessinerTrace();
+    // Le trait est redessiné à chaque point : il reste collé au camion.
+    try {
+      if (ligne.length < 4000 || ligne.length % 3 === 0) dessinerTrace();
+    } catch {
+      pannesCarte += 1;
+    }
   }
   // Quand le GPS ne donne ni vitesse ni cap, on prend ceux que le tracker a déduits du déplacement.
   const dernierPoint = enregistreur.points[enregistreur.points.length - 1];
   const complete: Position = { ...p, vitesse: p.vitesse ?? enregistreur.vitesse, cap: p.cap ?? garde?.c ?? dernierPoint?.c ?? null };
   derniere = complete;
   majVitesse(complete.vitesse);
-  if (carte) {
-    carte.verrouiller(roule());
-    carte.montrerPosition(complete);
-    // La rue est notée dans la trace : c'est elle qui sera annoncée quand on refera la tournée.
-    if (carte.suit()) enregistreur.noterRue(p.horodatage, majPlaque(carte, suiviRue));
+  // Le point est déjà noté. Si la carte a un raté (elle peut perdre son dessin au retour de l'arrière-plan),
+  // l'enregistrement continue quand même.
+  try {
+    if (carte) {
+      carte.verrouiller(roule());
+      carte.montrerPosition(complete);
+      // La rue est notée dans la trace : c'est elle qui sera annoncée quand on refera la tournée.
+      if (carte.suit()) enregistreur.noterRue(p.horodatage, majPlaque(carte, suiviRue));
+    }
+  } catch {
+    pannesCarte += 1;
   }
   const n = essai.positions;
   // La qualité du signal reste sous les yeux : au-delà de 20 m, les arrêts sont moins bien placés.
@@ -381,13 +411,13 @@ async function demarrer(reprise?: { essai: EtatEssai; fiche: FicheTrace }): Prom
       distance: ficheTrace.distance,
       rejetees: ficheTrace.rejetees,
     });
-    ecrits = points.length;
+    // La fiche compte ce qui est réellement rangé : c'est d'après elle qu'on sait ce qui reste à écrire.
+    ficheTrace.points = points.length;
     ligne = points.map((p) => [p.lon, p.lat] as [number, number]);
     annoncesFaites = ANNONCES_MIN.filter((m) => t - reprise.essai.debut >= m * 60000).length;
   } else {
     essai = nouvelEssai(t, ecran.supporte(), navigator.onLine);
     enregistreur = new Enregistreur();
-    ecrits = 0;
     ligne = [];
     annoncesFaites = 0;
     // La voix doit partir dans le geste du toucher, avant toute attente, sinon l'iPhone la refuse.
@@ -711,7 +741,7 @@ async function demarrage(): Promise<void> {
     el.installer.hidden = false;
   }
 
-  if (!ecran.supporte()) voyant('c-ecran', 'ko', "Ce téléphone ne laisse pas l'appli garder l'écran allumé.");
+  if (!ecran.supporte()) voyant('c-ecran', 'ko', ECRAN_A_REGLER);
   if (!position.disponible()) voyant('c-gps', 'ko', textesGps.absent);
 
   await Promise.all([preparerCarte(), preparerVoix()]);
