@@ -21,6 +21,7 @@ export const el = {
   consigneSuiteRue: $('consigne-suite-rue'),
   consigneMarque: $('consigne-marque'),
   annonce: $('annonce'),
+  version: $('version'),
   bMarquer: $<HTMLButtonElement>('b-marquer'),
   marques: $('marques'),
   choixMarques: $('choix-marques'),
@@ -142,6 +143,12 @@ export function choisirMarque(): Promise<TypeMarque | null> {
     );
     el.bMarqueAnnuler.onclick = () => fin(null);
   });
+}
+
+/** « Version du 31/12 à 04:52 » : le moment où l'appli qui tourne a été fabriquée. */
+export function version(): string {
+  const d = new Date(__FABRIQUEE_LE__);
+  return `Version du ${deux(d.getDate())}/${deux(d.getMonth() + 1)} à ${deux(d.getHours())}:${deux(d.getMinutes())}`;
 }
 
 export const mo = (octets: number) => Math.max(1, Math.round(octets / 1e6));

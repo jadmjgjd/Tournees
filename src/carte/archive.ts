@@ -174,7 +174,11 @@ export async function telechargerCarte(
   }
   if (rempli > 0) await vider();
   if (recu === 0) throw new Error('Carte vide');
-  if (fin === null || recu < fin || (annoncee !== null && recu !== annoncee)) throw new Error('Téléchargement incomplet');
+  if (fin === null || recu < fin || (annoncee !== null && recu !== annoncee)) {
+    // Les chiffres sont dans le message : s'il s'affiche sur un téléphone, ils disent ce qui a manqué.
+    const attendu = fin ?? annoncee;
+    throw new Error(`Téléchargement incomplet (${recu} octets reçus${attendu === null ? '' : ` sur ${attendu}`}${annoncee !== null && annoncee !== attendu ? `, ${annoncee} annoncés` : ''})`);
+  }
 
   const fiche: FicheCarte = { nom, taille: recu, morceaux: index, version, enregistreeLe: Date.now() };
   await stockage.ecrire(cleFiche(nom), fiche);

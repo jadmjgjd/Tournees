@@ -893,6 +893,7 @@ body.en-route {
 
 body.en-route header,
 body.en-route #installer,
+body.en-route #version,
 body.en-route .paire,
 body.en-route #b-carte,
 body.en-route #traces,
@@ -989,4 +990,12 @@ body.guidage #controles {
     transition: none !important;
     animation: none !important;
   }
+}
+
+/* La version de l'appli, tout en bas de l'accueil. */
+#version {
+  margin: 0;
+  color: var(--discret);
+  font-size: 13px;
+  text-align: center;
 }

@@ -4,6 +4,8 @@ import { VitePWA } from 'vite-plugin-pwa';
 // Chemins relatifs partout : le site marche à la racine comme dans un sous-dossier (GitHub Pages).
 export default defineConfig({
   base: './',
+  // Le moment de la fabrication, affiché en bas de l'accueil : on sait ainsi quelle version tourne sur le téléphone.
+  define: { __FABRIQUEE_LE__: JSON.stringify(new Date().toISOString()) },
   build: { target: 'es2022' },
   plugins: [
     VitePWA({

@@ -22,7 +22,7 @@ import { StockageIndexedDB } from './services/stockage';
 import { VoixNavigateur, type EtatVoix } from './services/voix';
 import { JournalTraces, type FicheTrace } from './trace/journal';
 import { Enregistreur, distanceLisible, dureeLisible, texteMarque } from './trace/trace';
-import { choisirMarque, chrono, deux, demander, demanderTexte, dire, el, heure, installee, majInstruments, majPlaque, majVitesse, mo, pluriel, resumeTrace, voyant } from './ui';
+import { choisirMarque, chrono, demander, demanderTexte, deux, dire, el, heure, installee, majInstruments, majPlaque, majVitesse, mo, pluriel, resumeTrace, version, voyant } from './ui';
 
 const NOM_CARTE = 'grenoble';
 const URL_CARTE: string = import.meta.env.VITE_CARTE_URL ?? 'carte/grenoble.pmtiles';
@@ -690,6 +690,7 @@ async function reprendre(): Promise<void> {
 
 async function demarrage(): Promise<void> {
   majReseau();
+  el.version.textContent = version();
 
   registerSW({
     immediate: true,
