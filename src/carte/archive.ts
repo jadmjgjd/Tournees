@@ -93,9 +93,30 @@ export async function infoServeur(url: string): Promise<InfoServeur | null> {
   }
 }
 
+const TAILLE_ENTETE = 127;
+
+/**
+ * Lit, dans l'en-tête d'une archive PMTiles (version 3), l'endroit où finit le fichier.
+ * Rend null si ces octets ne sont pas le début d'une telle archive.
+ */
+export function finArchive(debut: Uint8Array): number | null {
+  if (debut.byteLength < TAILLE_ENTETE) return null;
+  if (String.fromCharCode(...debut.subarray(0, 7)) !== 'PMTiles' || debut[7] !== 3) return null;
+  const vue = new DataView(debut.buffer, debut.byteOffset, TAILLE_ENTETE);
+  let fin = TAILLE_ENTETE;
+  // Quatre parties : répertoire racine, métadonnées, autres répertoires, tuiles. Pour chacune, sa place puis sa longueur.
+  for (const place of [8, 24, 40, 56]) {
+    fin = Math.max(fin, Number(vue.getBigUint64(place, true)) + Number(vue.getBigUint64(place + 8, true)));
+  }
+  return fin;
+}
+
 /**
  * Télécharge la carte et la range sur le téléphone, morceau par morceau.
  * La fiche n'est écrite qu'à la fin : un téléchargement coupé ne laisse pas de carte à moitié valide.
+ *
+ * Pour savoir si tout est arrivé, on se fie à la carte elle-même (son en-tête dit où elle finit), pas à la taille
+ * annoncée par le serveur : quand il compresse l'envoi, cette taille est celle du paquet compressé, pas celle du fichier.
  */
 export async function telechargerCarte(
   stockage: Stockage,
@@ -105,8 +126,12 @@ export async function telechargerCarte(
 ): Promise<FicheCarte> {
   const reponse = await fetch(url, { cache: 'no-store' });
   if (!reponse.ok || !reponse.body) throw new Error(`Carte introuvable (${reponse.status})`);
+  const compresse = (reponse.headers.get('content-encoding') ?? 'identity') !== 'identity';
   const annonce = Number(reponse.headers.get('content-length'));
-  const total = Number.isFinite(annonce) && annonce > 0 ? annonce : null;
+  const annoncee = !compresse && Number.isFinite(annonce) && annonce > 0 ? annonce : null;
+  let total = annoncee;
+  const entete = new Uint8Array(TAILLE_ENTETE);
+  let fin: number | null = null;
   const version = reponse.headers.get('etag') ?? reponse.headers.get('last-modified');
 
   await stockage.supprimer(cleFiche(nom));
@@ -134,12 +159,22 @@ export async function telechargerCarte(
       lu += n;
       if (rempli === TAILLE_MORCEAU) await vider();
     }
+    if (recu < TAILLE_ENTETE) entete.set(value.subarray(0, TAILLE_ENTETE - recu), recu);
     recu += value.byteLength;
+    if (fin === null && recu >= TAILLE_ENTETE) {
+      fin = finArchive(entete);
+      // Ce n'est pas une carte (une page d'erreur, un portail Wi-Fi…) : inutile d'aller plus loin.
+      if (fin === null) {
+        await lecteur.cancel().catch(() => undefined);
+        throw new Error("Ce qui est arrivé n'est pas la carte");
+      }
+      total = fin;
+    }
     surAvancee(recu, total);
   }
   if (rempli > 0) await vider();
   if (recu === 0) throw new Error('Carte vide');
-  if (total !== null && recu !== total) throw new Error('Téléchargement incomplet');
+  if (fin === null || recu < fin || (annoncee !== null && recu !== annoncee)) throw new Error('Téléchargement incomplet');
 
   const fiche: FicheCarte = { nom, taille: recu, morceaux: index, version, enregistreeLe: Date.now() };
   await stockage.ecrire(cleFiche(nom), fiche);

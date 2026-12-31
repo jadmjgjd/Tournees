@@ -168,4 +168,8 @@ Le 30/12 au soir, les tâches GitHub Actions restent en attente (« queued ») s
 
 Une page publiée dans Claude ne peut pas servir d'appli : elle n'a pas le droit de demander la position GPS (vérifié deux fois dans la liste de ce qu'une telle page peut faire : caméra, micro, mouvement, mais pas la position).
 
+**31/12, 4 h 40.** La panne de GitHub s'est terminée dans la nuit : le site est en ligne à https://jadmjgjd.github.io/Tournees/ et la vraie carte de l'agglomération a été découpée du premier coup (31 Mo).
+
+Premier essai sur le vrai site, premier bug : « Téléchargement incomplet ». Le serveur de GitHub compresse la carte à l'envoi ; la taille qu'il annonce est celle du paquet compressé, et l'appli la comparait aux octets reçus une fois décompressés. Correction : l'appli se fie à la carte elle-même (son en-tête PMTiles dit où elle finit) et refuse ce qui n'est pas une carte (page d'erreur, portail Wi-Fi). Le serveur d'essai compresse maintenant la carte comme le vrai site, pour que ce cas soit rejoué à chaque vérification, et la mise en ligne contrôle la vraie carte avec la même règle avant de publier.
+
 ### Étapes 2 à 7 : pas commencées

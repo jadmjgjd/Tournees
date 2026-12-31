@@ -39,6 +39,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash outils/decouper-carte.sh carte-prete/grenoble.pmtiles
+      # La règle de l'appli, appliquée à la vraie carte : si elle ne passe pas ici, on ne publie pas.
+      - run: node outils/verifier-carte.mjs carte-prete/grenoble.pmtiles
       - run: mkdir -p dist/carte && cp carte-prete/grenoble.pmtiles dist/carte/grenoble.pmtiles
 
       - uses: actions/upload-pages-artifact@v5

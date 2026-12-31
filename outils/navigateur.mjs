@@ -1,6 +1,7 @@
 // Ce qu'il faut pour ouvrir l'appli dans un vrai navigateur (Chrome sans écran) :
 // un petit serveur qui sert le site dans un sous-dossier, comme GitHub Pages, et une page de la taille d'un téléphone.
 import { createServer } from 'node:http';
+import { gzipSync } from 'node:zlib';
 import { readFile, mkdir, cp, rm } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import puppeteer from 'puppeteer-core';
@@ -35,8 +36,14 @@ export async function ouvrir({ site, carte, port = 4179, largeur = 390, hauteur 
       if (chemin.endsWith('/')) chemin += 'index.html';
       const fichier = normalize(join(racine, chemin));
       if (!fichier.startsWith(racine)) throw new Error('hors site');
-      const corps = await readFile(fichier);
-      res.writeHead(200, { 'content-type': types[extname(fichier)] ?? 'application/octet-stream', 'content-length': corps.byteLength, etag: '"essai"' });
+      let corps = await readFile(fichier);
+      const entetes = { 'content-type': types[extname(fichier)] ?? 'application/octet-stream', etag: '"essai"' };
+      // La carte part compressée, comme sur le vrai site : la taille annoncée est alors celle du paquet, pas celle du fichier.
+      if (extname(fichier) === '.pmtiles' && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '')) {
+        corps = gzipSync(corps);
+        entetes['content-encoding'] = 'gzip';
+      }
+      res.writeHead(200, { ...entetes, 'content-length': corps.byteLength });
       res.end(req.method === 'HEAD' ? undefined : corps);
     } catch {
       res.writeHead(404).end();
