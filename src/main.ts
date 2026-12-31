@@ -895,6 +895,9 @@ async function afficherTraces(): Promise<void> {
   // Les tournées prévues aujourd'hui viennent en premier.
   const fiches = ordreAccueil((await journal.lister()).filter((f) => f.fin !== null), Date.now());
   el.tracesVide.hidden = fiches.length > 0;
+  // Dans un navigateur, les tournées sont rangées par navigateur (et par onglet en navigation privée) : on le dit,
+  // pour qu'une liste vide ne fasse pas croire qu'elles sont perdues. Installée, l'appli n'a qu'une mémoire.
+  if (!installee()) el.tracesVide.textContent = "Aucune ici pour l'instant. Si tu en as déjà enregistré une, elle est restée là où tu l'as faite : dans l'appli installée sur l'écran d'accueil, ou dans un autre navigateur.";
   afficherDuJour(fiches);
   el.listeTraces.replaceChildren(
     ...fiches.map((f) => {
