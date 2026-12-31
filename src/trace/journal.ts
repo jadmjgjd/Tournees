@@ -32,6 +32,11 @@ export interface FicheTrace {
   passages?: Passage[];
   /** Les jours de la semaine où cette tournée se fait : 1 pour lundi… 7 pour dimanche. */
   jours?: number[];
+  /**
+   * Quand une copie de la tournée a été mise hors de l'appli pour la dernière fois (fichier envoyé ou enregistré).
+   * Absent : la tournée n'existe que dans le navigateur, et se perd avec lui.
+   */
+  copieLe?: number;
 }
 
 /** Combien de passages on garde par tournée : de quoi faire une moyenne, sans grossir sans fin. */
@@ -105,6 +110,12 @@ export class JournalTraces {
     const propre = nom.trim().replace(/\s+/g, ' ').slice(0, 60);
     if (propre) fiche.nom = propre;
     else delete fiche.nom;
+    await this.stockage.ecrire(cleFiche(fiche.id), fiche);
+  }
+
+  /** Retient qu'une copie de la tournée vient d'être mise hors de l'appli. */
+  async noterCopie(fiche: FicheTrace, t: number): Promise<void> {
+    fiche.copieLe = t;
     await this.stockage.ecrire(cleFiche(fiche.id), fiche);
   }
 

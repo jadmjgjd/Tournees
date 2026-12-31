@@ -161,6 +161,11 @@ const aujourdhui = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi
 resultat.jourPropose = { allumes: await joursAllumes(), aujourdhui };
 await capture('4a-nom-et-jours.png');
 await page.click('#b-non');
+// Puis elle propose de mettre une copie à l'abri : plus tard.
+await page.waitForFunction(() => !document.getElementById('confirmation').hidden && /copie/.test(document.getElementById('confirmation-titre').textContent), { timeout: 5000 });
+resultat.copieProposee = `${await texte('#confirmation-titre')} | ${await texte('#b-oui')} | ${await texte('#b-non')}`;
+await capture('4b-copie.png');
+await page.click('#b-non');
 await pause(1200);
 resultat.apresEnregistrement = await page.$$eval('#liste-traces li', (l) => l.map((li) => li.querySelector('div').textContent.trim().replace(/\s+/g, ' ')));
 resultat.duJourApresEnregistrement = `${await texte('#du-jour-titre')} | ${await texte('#du-jour-nom')} | ${await texte('#du-jour-detail')} | bouton : ${await texte('#b-du-jour')}`;

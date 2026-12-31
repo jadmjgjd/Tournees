@@ -253,6 +253,9 @@ await page.waitForFunction(() => !document.body.classList.contains('en-route'), 
 // Le nom et les jours de la tournée : plus tard.
 await page.waitForSelector('#choix-jours:not([hidden])', { timeout: 5000 });
 await page.click('#b-non');
+// La copie à l'abri : plus tard aussi.
+await page.waitForFunction(() => !document.getElementById('confirmation').hidden && /copie/.test(document.getElementById('confirmation-titre').textContent), { timeout: 5000 });
+await page.click('#b-non');
 await (await page.$('#f-trace')).uploadFile(tournee);
 await page.waitForFunction(() => [...document.querySelectorAll('#liste-traces li strong')].some((s) => s.textContent === "Tournée d'essai"), { timeout: 10000 });
 await page.evaluate(() => {

@@ -21,7 +21,7 @@ import { dureeHabituelle, dureeRonde } from './guidage/temps';
 import { JOURS, jourDe, joursLisibles, ordreAccueil, tourneeDuJour, valableLeJour } from './trace/jours';
 import { marqueDeRue, ruesAjoutees } from './trace/rattachement';
 import { PositionNavigateur, type ErreurPosition, type Position } from './services/position';
-import { StockageIndexedDB } from './services/stockage';
+import { StockageIndexedDB, navigationPrivee } from './services/stockage';
 import { VoixNavigateur, type EtatVoix } from './services/voix';
 import { dureesConnues, JournalTraces, type FicheTrace } from './trace/journal';
 import { Enregistreur, distanceLisible, estCollecte, placeDuBac, precisionLisible, texteMarque, tropFloue, type Cote, type TypeMarque, distance, type PointTrace } from './trace/trace';
@@ -314,7 +314,7 @@ const textesGps: Record<ErreurPosition, string> = {
 function contexte(): Contexte {
   const source = enregistreur ?? ficheTrace;
   return {
-    appareil: `${decrireAppareil(navigator.userAgent)} | ${version()} | GPS relancé ${position.relances} fois | sauts du GPS ignorés: ${enregistreur?.sauts ?? 0}, recalages: ${enregistreur?.recalages ?? 0} | ratés d'affichage: ${pannesCarte}`,
+    appareil: `${decrireAppareil(navigator.userAgent)} | ${version()} | GPS relancé ${position.relances} fois | sauts du GPS ignorés: ${enregistreur?.sauts ?? 0}, recalages: ${enregistreur?.recalages ?? 0} | ratés d'affichage: ${pannesCarte} | navigation privée: ${privee ? 'oui' : 'non'}`,
     installee: installee(),
     carteOk: carte !== null,
     carteMo: fiche ? mo(fiche.taille) : null,
@@ -531,6 +531,7 @@ async function arreter(): Promise<void> {
   // La carte change de taille en quittant l'écran d'enregistrement : on attend qu'elle se soit redessinée.
   window.setTimeout(() => carte?.toutVoir(), 300);
   await nommer(fiche, 'Plus tard');
+  await proposerCopie(fiche);
 }
 
 function montrerResultat(texte: string): void {
@@ -554,12 +555,13 @@ el.bEssai.addEventListener('click', async () => {
     return;
   }
   if (!enCours()) {
+    if (privee && !(await demander('Safari est en navigation privée', "Dans ce mode, la tournée sera effacée dès que l'onglet se fermera. Ouvre plutôt l'appli dans un onglet normal, ou depuis son icône sur l'écran d'accueil.", 'Enregistrer quand même'))) return;
     el.bEssai.disabled = true;
     await demarrer().catch(() => dire("L'enregistrement n'a pas pu démarrer."));
     el.bEssai.disabled = false;
     return;
   }
-  if (await demander("Arrêter l'enregistrement ?", 'La trace sera gardée sur le téléphone.', 'Oui, arrêter')) await arreter();
+  if (await demander("Arrêter l'enregistrement ?", "La tournée sera gardée dans l'appli.", 'Oui, arrêter')) await arreter();
 });
 
 ecran.surPerte(() => {
@@ -597,21 +599,41 @@ el.bCopier.addEventListener('click', async () => {
 
 // ───────── Liste des traces ─────────
 
+/** Vrai si le navigateur est en navigation privée : ce qu'on enregistre disparaîtra avec l'onglet. */
+let privee = false;
+void navigationPrivee().then((p) => {
+  privee = p;
+  el.alertePrivee.hidden = !p;
+});
+
 /** Fichiers déjà préparés, pour que le partage parte dans le geste du toucher. */
 const fichiersPrets = new Map<string, File[]>();
 
-async function envoyerTrace(f: FicheTrace): Promise<void> {
+/** Prépare le fichier d'une tournée (toutes ses positions) et le garde sous la main. */
+async function preparerFichier(f: FicheTrace): Promise<File[]> {
   let fichiers = fichiersPrets.get(f.id);
   if (!fichiers) {
     const { nom, texte } = await journal.exporter(f);
     fichiers = [new File([texte], `${nom}.json`, { type: 'application/json' }), new File([texte], `${nom}.txt`, { type: 'text/plain' })];
     fichiersPrets.set(f.id, fichiers);
   }
+  return fichiers;
+}
+
+/** Une copie de la tournée vient de sortir de l'appli : on le retient, et la liste le montre. */
+async function copieFaite(f: FicheTrace, message: string): Promise<void> {
+  await journal.noterCopie(f, Date.now());
+  await afficherTraces();
+  dire(message);
+}
+
+async function envoyerTrace(f: FicheTrace): Promise<void> {
+  const fichiers = await preparerFichier(f);
   for (const fichier of fichiers) {
     if (!navigator.canShare?.({ files: [fichier] })) continue;
     try {
       await navigator.share({ files: [fichier], title: fichier.name });
-      dire('Trace envoyée. Dans la conversation avec Claude, joins ce fichier à ton message.');
+      await copieFaite(f, 'Copie faite. Garde ce fichier : avec « Ajouter une trace reçue », il remet la tournée dans l\'appli.');
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') dire('Envoi annulé.');
       else dire('Le fichier est prêt : touche « Envoyer » une deuxième fois.');
@@ -626,7 +648,23 @@ async function envoyerTrace(f: FicheTrace): Promise<void> {
   lien.click();
   lien.remove();
   window.setTimeout(() => URL.revokeObjectURL(lien.href), 60000);
-  dire(`Fichier ${fichiers[0].name} enregistré. Joins-le à ton message dans la conversation avec Claude.`);
+  await copieFaite(f, `Copie faite : fichier ${fichiers[0].name} enregistré. Garde-le, il remet la tournée dans l'appli.`);
+}
+
+/**
+ * Juste après un enregistrement : mettre une copie de la tournée hors de l'appli tant qu'on l'a sous la main.
+ * Une tournée qui n'existe que dans le navigateur se perd avec lui (onglet privé fermé, données effacées).
+ */
+async function proposerCopie(f: FicheTrace): Promise<void> {
+  // Le fichier est préparé d'avance, pour que le partage parte dans le geste du toucher.
+  await preparerFichier(f).catch(() => undefined);
+  const oui = await demander(
+    'Mets une copie à l\'abri',
+    'Pour l\'instant, cette tournée n\'existe qu\'ici, dans l\'appli : si Safari l\'efface, elle est perdue. Fais-en une copie, puis choisis « Enregistrer dans Fichiers ».',
+    'Faire une copie',
+    'Plus tard',
+  );
+  if (oui) await envoyerTrace(f);
 }
 
 const dependances: Dependances = {
@@ -837,7 +875,12 @@ async function afficherTraces(): Promise<void> {
       const detail = document.createElement('span');
       detail.className = 'detail';
       detail.textContent = detailsTournee(f, Date.now(), true);
-      texte.append(entete, detail);
+      // Où en est la copie de secours : tant qu'il n'y en a pas, la tournée ne tient qu'au navigateur.
+      const copie = document.createElement('span');
+      const c = f.copieLe ? new Date(f.copieLe) : null;
+      copie.className = c ? 'detail' : 'detail sans-copie';
+      copie.textContent = c ? `Copie mise à l'abri le ${deux(c.getDate())}/${deux(c.getMonth() + 1)}.` : "Pas encore de copie hors de l'appli : touche « Envoyer », puis « Enregistrer dans Fichiers ».";
+      texte.append(entete, detail, copie);
 
       const refaire = bouton('Refaire cette tournée', 'principal', () => void guider(f, false));
       const petits = document.createElement('div');
@@ -873,7 +916,8 @@ el.fTrace.addEventListener('change', async () => {
   if (!fichier) return;
   try {
     if (fichier.size > 30e6) throw new Error('Ce fichier est trop gros pour être une trace.');
-    await journal.importer(await fichier.text());
+    const recue = await journal.importer(await fichier.text());
+    await journal.noterCopie(recue, Date.now());
     await afficherTraces();
     dire('Trace ajoutée. Tu peux la refaire, ou l\'essayer sans rouler.');
   } catch (e) {
@@ -932,8 +976,8 @@ async function demarrage(): Promise<void> {
   if (!installee()) {
     const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent);
     el.installer.textContent = iphone
-      ? "Pour un vrai essai, installe l'appli : touche le bouton Partager de Safari, puis « Sur l'écran d'accueil ». Ouvre-la ensuite depuis son icône."
-      : "Pour un vrai essai, installe l'appli sur l'écran d'accueil depuis le menu du navigateur.";
+      ? "Pour ne rien perdre, installe l'appli : touche le bouton Partager de Safari, puis « Sur l'écran d'accueil », et ouvre-la toujours depuis son icône. Elle garde alors ses tournées à part, sans onglet à retrouver."
+      : "Pour ne rien perdre, installe l'appli sur l'écran d'accueil depuis le menu du navigateur, et ouvre-la depuis son icône.";
     el.installer.hidden = false;
   }
 

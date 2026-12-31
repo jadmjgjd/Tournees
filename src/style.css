@@ -601,6 +601,27 @@ main {
   font-size: 16px;
 }
 
+/* Une alerte qui ne peut pas attendre : rouge, en haut de l'accueil. */
+.encart.danger {
+  background: #4a1f24;
+  color: #ffd9d6;
+  font-weight: 700;
+}
+
+.encart[hidden] {
+  display: none;
+}
+
+body.en-route #alerte-privee {
+  display: none;
+}
+
+/* Dans la liste : la tournée n'a pas encore de copie hors de l'appli. */
+.detail.sans-copie {
+  color: var(--soleil);
+  font-weight: 700;
+}
+
 /* La tournée du jour : la première chose qu'on voit en ouvrant l'appli. */
 #du-jour {
   display: grid;

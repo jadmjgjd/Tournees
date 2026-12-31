@@ -27,6 +27,7 @@ export const el = {
   bDroite: $<HTMLButtonElement>('b-droite'),
   bRecul: $<HTMLButtonElement>('b-recul'),
   annonce: $('annonce'),
+  alertePrivee: $('alerte-privee'),
   rues: $('rues'),
   bFinRues: $<HTMLButtonElement>('b-fin-rues'),
   duJour: $('du-jour'),

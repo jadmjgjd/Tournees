@@ -296,4 +296,15 @@ Toujours attendu : le fichier de la tournée du 31/12 (« Envoyer »), pour nett
 
 Au passage, l'accueil est remis dans l'ordre : la liste des tournées vient juste sous « Enregistrer une tournée » (elle était sous le pli de l'écran, derrière le conseil d'installation et les deux boutons d'essai, qui descendent tout en bas). Quand la liste est vide, le texte dit que les tournées sont rangées par navigateur.
 
+**La tournée du 31/12 est perdue (constaté à 9 h 49).** Capture de 8 h 53 : dans Safari (le même qu'au matin), la page est vide, carte comprise. La capture de 7 h 50 la montrait pourtant finie et rangée dans la liste. Le conducteur n'a pas retrouvé l'onglet du matin, et Open GPX Tracker ne tournait pas. Je n'ai jamais eu le fichier : les positions ne quittent pas le téléphone. Cause la plus probable, non confirmée : navigation privée de Safari, où chaque onglet a sa propre mémoire, effacée à sa fermeture.
+
+Ma faute dans l'affaire : à 5 h 06 j'ai répondu « oui, c'est enregistré » sans dire que la tournée ne tenait qu'à la mémoire de Safari, et l'appli ne faisait aucune copie ailleurs. Deux protections ajoutées :
+
+- **copie de secours** : à la fin de chaque enregistrement, après le nom, l'appli demande « Mets une copie à l'abri » (« Faire une copie » ouvre le partage, à ranger dans Fichiers). Dans la liste, chaque tournée dit « Copie mise à l'abri le… » ou, en jaune, « Pas encore de copie hors de l'appli ». Une tournée reçue en fichier a déjà sa copie ;
+- **navigation privée** : reconnue au refus du dossier privé de fichiers (`navigator.storage.getDirectory()`, message « unknown transient reason » chez Safari). Alerte rouge en haut de l'accueil, question avant d'enregistrer, et mention dans le résultat technique. Reconnaissance au mieux, jamais vue sur un vrai iPhone.
+
+Le conseil d'installation dit maintenant pourquoi : installée sur l'écran d'accueil, l'appli a sa propre mémoire, hors des onglets. À savoir aussi : Safari efface les données d'un site resté sept jours sans visite, sauf pour une appli installée. Contrôlé par `outils/essai-copie.mjs` et `tests/protection.test.ts`.
+
+Reste à vérifier sur son iPhone avant la prochaine tournée : que « Faire une copie » ouvre bien le partage et que le fichier arrive dans Fichiers. Un essai d'une minute suffit.
+
 ### Étapes 2 à 7 : pas commencées

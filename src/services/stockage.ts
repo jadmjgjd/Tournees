@@ -64,3 +64,19 @@ export class StockageIndexedDB implements Stockage {
     }
   }
 }
+
+/**
+ * Vrai si le navigateur est en navigation privée : tout ce qu'on y enregistre disparaît quand l'onglet se ferme.
+ * Safari et Firefox refusent alors leur dossier privé de fichiers ; c'est à ce refus qu'on le reconnaît.
+ * Au mieux : dans le doute, on répond non, pour ne pas alarmer à tort.
+ */
+export async function navigationPrivee(memoire: { getDirectory?: () => Promise<unknown> } | undefined = globalThis.navigator?.storage): Promise<boolean> {
+  if (typeof memoire?.getDirectory !== 'function') return false;
+  try {
+    await memoire.getDirectory();
+    return false;
+  } catch (e) {
+    const texte = e instanceof Error ? `${e.name} ${e.message}` : String(e);
+    return /unknown transient reason|SecurityError/i.test(texte);
+  }
+}

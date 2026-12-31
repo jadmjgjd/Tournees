@@ -133,6 +133,10 @@ await filmer('1-enregistrer', async () => {
   await page.waitForSelector('#choix-jours:not([hidden])', { timeout: 5000 });
   await pause(1500);
   await toucher('#b-oui');
+  // La copie à l'abri : plus tard.
+  await page.waitForFunction(() => !document.getElementById('confirmation').hidden && /copie/.test(document.getElementById('confirmation-titre').textContent), { timeout: 5000 });
+  await pause(1500);
+  await toucher('#b-non');
   await pause(2500);
 });
 

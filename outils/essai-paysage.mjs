@@ -140,6 +140,13 @@ e = await examiner(['#confirmation .carton', '#champ', '#choix-jours', '#b-oui',
 verifier('la fenêtre « nom et jours » tient dans l\'écran couché', e.soucis.length === 0, e.soucis.join(' ; '));
 await page.screenshot({ path: join(captures, `paysage-${COUCHE.width}-3-nom-et-jours.png`) });
 await page.click('#b-non');
+// La fenêtre « Mets une copie à l'abri », couchée elle aussi.
+await page.waitForFunction(() => !document.getElementById('confirmation').hidden && /copie/.test(document.getElementById('confirmation-titre').textContent), { timeout: 5000 });
+await pause(300);
+e = await examiner(['#confirmation .carton', '#b-oui', '#b-non'], []);
+verifier('la fenêtre « copie à l\'abri » tient dans l\'écran couché', e.soucis.length === 0, e.soucis.join(' ; '));
+await page.screenshot({ path: join(captures, `paysage-${COUCHE.width}-3b-copie.png`) });
+await page.click('#b-non');
 
 // ── Guidage, téléphone couché ──
 await (await page.$('#f-trace')).uploadFile(tournee);
