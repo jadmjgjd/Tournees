@@ -455,6 +455,23 @@ body:not(.en-route) #annonce {
   font-weight: 900;
 }
 
+/* Pas sur la tournée : la consigne mène vers elle, par les rues. Même bleu clair que le trait en pointillés. */
+#consigne[data-etat='liaison'] #consigne-principale {
+  border: 3px dashed #bfeaff;
+}
+
+#consigne-liaison {
+  max-width: calc(100% - 64px);
+  margin: 8px 0 0;
+  padding: 8px 16px;
+  border-radius: 22px;
+  background: #bfeaff;
+  box-shadow: 0 6px 14px rgb(0 0 0 / 0.4);
+  color: #06283a;
+  font-size: 18px;
+  font-weight: 900;
+}
+
 /* La vitesse du camion : un cadran rond, en bas à gauche. */
 #vitesse {
   position: absolute;

@@ -14,6 +14,10 @@ import './style.css';
 import { chargerCarte, infoServeur, telechargerCarte, type FicheCarte } from './carte/archive';
 import { creerCarte, type Carte, type RueTouchee } from './carte/carte';
 import { chargerLimites } from './carte/limites-source';
+import type { Reseau } from './carte/routes';
+import { chargerRoutes } from './carte/routes-source';
+import { boucherTrous } from './guidage/trous';
+import { nettoyer } from './trace/nettoyage';
 import { SuiviRue } from './carte/rue';
 import { brancherLimites, majLimite, oublierLimite } from './ecran-limite';
 import { guidageEnCours, lancerGuidage, quitterGuidage, type Dependances } from './ecran-guidage';
@@ -26,12 +30,14 @@ import { PositionNavigateur, type ErreurPosition, type Position } from './servic
 import { StockageIndexedDB, navigationPrivee } from './services/stockage';
 import { VoixNavigateur, type EtatVoix, VoixCoupable } from './services/voix';
 import { dureesConnues, JournalTraces, type FicheTrace } from './trace/journal';
-import { Enregistreur, distanceLisible, estCollecte, placeDuBac, precisionLisible, texteMarque, tropFloue, type Cote, type TypeMarque, distance, type PointTrace } from './trace/trace';
+import { Enregistreur, distanceLisible, estCollecte, placeDuBac, precisionLisible, texteMarque, tropFloue, type Cote, type TypeMarque, distance, type PointTrace, type Arret } from './trace/trace';
 import { choisirMarque, chrono, demander, demanderAvecJours, demanderNomEtJours, deux, dire, el, heure, installee, majInstruments, majPlaque, majVitesse, mo, pluriel, resumeTrace, version, voyant } from './ui';
 
 const NOM_CARTE = 'grenoble';
 /** Les limitations de vitesse de la même zone, publiées à côté de la carte. */
 const URL_LIMITES = 'carte/limites.json';
+/** Le réseau des rues de la même zone : il sert à suivre les vraies rues là où l'enregistrement a un trou. */
+const URL_ROUTES = 'carte/routes.json';
 const URL_CARTE: string = import.meta.env.VITE_CARTE_URL ?? 'carte/grenoble.pmtiles';
 const PHRASE = 'Dans deux cents mètres, tournez à droite, rue Ampère.';
 /** La voix se fait entendre à ces minutes-là, puis se tait : assez pour prouver qu'elle marche sans toucher l'écran. */
@@ -344,7 +350,7 @@ const textesGps: Record<ErreurPosition, string> = {
 function contexte(): Contexte {
   const source = enregistreur ?? ficheTrace;
   return {
-    appareil: `${decrireAppareil(navigator.userAgent)} | ${version()} | GPS relancé ${position.relances} fois | sauts du GPS ignorés: ${enregistreur?.sauts ?? 0}, recalages: ${enregistreur?.recalages ?? 0} | ratés d'affichage: ${pannesCarte} | navigation privée: ${privee ? 'oui' : 'non'} | son coupé: ${voix.coupee ? 'oui' : 'non'}`,
+    appareil: `${decrireAppareil(navigator.userAgent)} | ${version()} | GPS relancé ${position.relances} fois | sauts du GPS ignorés: ${enregistreur?.sauts ?? 0}, recalages: ${enregistreur?.recalages ?? 0} | ratés d'affichage: ${pannesCarte} | navigation privée: ${privee ? 'oui' : 'non'} | son coupé: ${voix.coupee ? 'oui' : 'non'} | réseau des rues: ${reseau ? `${reseau.troncons} tronçons` : 'non'}`,
     installee: installee(),
     carteOk: carte !== null,
     carteMo: fiche ? mo(fiche.taille) : null,
@@ -637,6 +643,31 @@ void chargerLimites(stockage, NOM_CARTE, URL_LIMITES, { enLigne: navigator.onLin
   .then(brancherLimites)
   .catch(() => undefined);
 
+/** Le réseau des rues, quand le téléphone l'a. Sans lui, l'appli ne connaît que les trajets enregistrés. */
+let reseau: Reseau | null = null;
+
+/** Le trait d'une tournée déjà enregistrée : avec le réseau des rues, ses trous sont bouchés le long des rues. */
+function ligneDe(points: PointTrace[], arrets: Arret[]): [number, number][] {
+  const propres = reseau ? boucherTrous(nettoyer(points, arrets), [], reseau).trace : points;
+  return propres.map((p) => [p.lon, p.lat] as [number, number]);
+}
+
+// Le réseau se charge un peu après le reste : il est gros, et rien ne l'attend pour démarrer.
+window.setTimeout(() => {
+  void chargerRoutes(stockage, NOM_CARTE, URL_ROUTES, { enLigne: navigator.onLine })
+    .then(async (r) => {
+      reseau = r;
+      // Lisible de l'extérieur, pour les essais automatiques.
+      document.body.dataset.reseau = String(r?.troncons ?? 0);
+      // La tournée affichée à l'accueil est redessinée avec ses trous bouchés.
+      if (r && ficheTrace && !enCours() && !guidageEnCours() && !tourneeARues) {
+        ligne = ligneDe(await journal.points(ficheTrace), ficheTrace.arrets);
+        dessinerTrace();
+      }
+    })
+    .catch(() => undefined);
+}, 1200);
+
 /** Vrai si le navigateur est en navigation privée : ce qu'on enregistre disparaîtra avec l'onglet. */
 let privee = false;
 void navigationPrivee().then((p) => {
@@ -707,6 +738,7 @@ async function proposerCopie(f: FicheTrace): Promise<void> {
 
 const dependances: Dependances = {
   carte: () => carte,
+  reseau: () => reseau,
   voix,
   ecran,
   journal,
@@ -764,7 +796,7 @@ async function ajouterRues(f: FicheTrace): Promise<void> {
   // La carte montre cette tournée-là.
   ficheTrace = f;
   enregistreur = null;
-  ligne = points.map((p) => [p.lon, p.lat] as [number, number]);
+  ligne = ligneDe(points, f.arrets);
   document.body.classList.add('en-route', 'choix-rue');
   el.rues.hidden = false;
   el.ficheArret.hidden = true;
@@ -980,7 +1012,7 @@ async function reprendre(): Promise<void> {
   ficheTrace = fiches[0] ?? null;
   if (ficheTrace) {
     // La dernière trace est remise sur la carte.
-    ligne = (await journal.points(ficheTrace)).map((p) => [p.lon, p.lat] as [number, number]);
+    ligne = ligneDe(await journal.points(ficheTrace), ficheTrace.arrets);
     dessinerTrace();
     if (ligne.length > 1) carte?.toutVoir();
   }

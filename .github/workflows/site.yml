@@ -53,7 +53,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: limites-pretes
-          key: limites-v1-${{ steps.mois.outputs.mois }}-${{ hashFiles('carte/zone.txt', 'outils/limites.mjs', 'outils/limites-osm.mjs', 'src/carte/limites.ts') }}
+          key: limites-v1-${{ steps.mois.outputs.mois }}-${{ hashFiles('carte/zone.txt', 'outils/limites.mjs', 'outils/limites-osm.mjs', 'outils/overpass.mjs', 'src/carte/limites.ts') }}
           restore-keys: limites-v1-
       - name: Récupérer les limitations
         if: steps.limites.outputs.cache-hit != 'true'
@@ -66,6 +66,28 @@ jobs:
             cp limites-pretes/resume.json dist/carte/limites-resume.json
           else
             echo "::warning::Pas de limitations de vitesse dans cette mise en ligne."
+          fi
+
+      # Le réseau des rues (OpenStreetMap), repris une fois par mois : il sert à calculer des chemins par les vraies
+      # rues. Un plus, lui aussi : sans lui, l'appli guide comme avant, sur le seul trajet enregistré.
+      - name: Réseau des rues déjà prêt ?
+        id: routes
+        uses: actions/cache@v6
+        with:
+          path: routes-pretes
+          key: routes-v1-${{ steps.mois.outputs.mois }}-${{ hashFiles('carte/zone.txt', 'outils/routes.mjs', 'outils/routes-osm.mjs', 'outils/limites-osm.mjs', 'outils/overpass.mjs', 'src/carte/routes.ts') }}
+          restore-keys: routes-v1-
+      - name: Récupérer le réseau des rues
+        if: steps.routes.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: node --experimental-strip-types outils/routes.mjs routes-pretes/routes.json routes-pretes/resume.json
+      - name: Publier le réseau des rues
+        run: |
+          if [ -s routes-pretes/routes.json ]; then
+            cp routes-pretes/routes.json dist/carte/routes.json
+            cp routes-pretes/resume.json dist/carte/routes-resume.json
+          else
+            echo "::warning::Pas de réseau des rues dans cette mise en ligne."
           fi
 
       - uses: actions/upload-pages-artifact@v5

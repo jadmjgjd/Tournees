@@ -323,9 +323,51 @@ def ecrire_limites(chemin):
     print(f"Limitations d'essai : {len(voies)} voies dans {chemin}")
 
 
+def ecrire_voies_osm(chemin):
+    """Les rues de la ville d'essai comme OpenStreetMap les donnerait : des voies, avec la liste de leurs nœuds
+    (deux rues qui se croisent partagent le nœud du carrefour) et leur géométrie. La vraie fabrication du réseau
+    (outils/routes.mjs) part de ce fichier, exactement comme elle part d'OpenStreetMap sur GitHub."""
+    bout = DEMI - PAS * 0.45
+    suivant = [1000]
+
+    def voie(identifiant, nom, points):
+        # points : (position le long de la rue, x, y, numéro de nœud imposé ou None), dans l'ordre.
+        nodes, geometry = [], []
+        for _, x, y, numero in points:
+            if numero is None:
+                suivant[0] += 1
+                numero = suivant[0]
+            lon, lat = vers_geo(x, y)
+            nodes.append(numero)
+            geometry.append({"lat": round(lat, 7), "lon": round(lon, 7)})
+        grand = nom in GRANDS
+        return {"type": "way", "id": identifiant, "nodes": nodes, "geometry": geometry,
+                "tags": {"highway": "primary" if grand else "residential", "name": nom, "maxspeed": "50" if grand else "30"}}
+
+    def avec_carrefours(forme, carrefours):
+        # Les points de forme à moins de 4 m d'un carrefour sont retirés : le carrefour les remplace.
+        gardes = [p for p in forme if all(abs(p[0] - c[0]) > 4 for c in carrefours)]
+        return sorted(gardes + carrefours, key=lambda p: p[0])
+
+    elements = []
+    for i, nom in enumerate(NOMS_EO, start=1):
+        forme = [(x, x, y, None) for x, y in ligne_eo(i, -bout, bout)]
+        carrefours = [(croisement(i, j)[0], croisement(i, j)[0], croisement(i, j)[1], 100000 + i * 100 + j) for j in range(1, N + 1)]
+        elements.append(voie(10 + i, nom, avec_carrefours(forme, carrefours)))
+    for j, nom in enumerate(NOMS_NS, start=1):
+        forme = [(y, x, y, None) for x, y in ligne_ns(j, -bout, bout)]
+        carrefours = [(croisement(i, j)[1], croisement(i, j)[0], croisement(i, j)[1], 100000 + i * 100 + j) for i in range(1, N + 1)]
+        elements.append(voie(30 + j, nom, avec_carrefours(forme, carrefours)))
+    with open(chemin, "w", encoding="utf-8") as fichier:
+        json.dump({"zone": [5.71, 45.18, 5.74, 45.20], "elements": elements}, fichier)
+    print(f"Rues d'essai façon OpenStreetMap : {len(elements)} voies dans {chemin}")
+
+
 if __name__ == "__main__":
     ecrire_carte(sys.argv[1])
     # Les limitations vont à côté de la carte, sous le même nom.
     ecrire_limites(sys.argv[1].replace(".pmtiles", ".limites.json"))
+    # Et les rues elles-mêmes, façon OpenStreetMap : outils/routes.mjs en fait le réseau d'essai.
+    ecrire_voies_osm(sys.argv[1].replace(".pmtiles", ".voies.json"))
     if len(sys.argv) > 2:
         ecrire_trace(sys.argv[2])

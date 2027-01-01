@@ -40,8 +40,13 @@ export interface EtatGuidage {
   /** Vrai tant que le camion n'a pas encore rejoint le début du parcours. */
   avantDepart: boolean;
   horsParcours: boolean;
-  /** Quand le camion n'est pas sur le parcours : où le rejoindre. */
-  retour: { cap: number; distance: number } | null;
+  /** Quand le camion n'est pas sur le parcours : où le rejoindre (cap et distance à vol d'oiseau, et l'endroit lui-même). */
+  retour: { cap: number; distance: number; point: { lat: number; lon: number; d: number } } | null;
+  /**
+   * Quand le camion a quitté le parcours : l'endroit où il l'a quitté. C'est là qu'il faut revenir pour ne rien
+   * sauter : sur une tournée de collecte, chaque bout de rue compte.
+   */
+  reprise: { lat: number; lon: number; d: number } | null;
   prochaine: Consigne | null;
   suivante: Consigne | null;
   /** Mètres restants. */
@@ -147,7 +152,7 @@ export class Guidage {
         const kx = M_PAR_DEG * Math.cos((pos.lat * Math.PI) / 180);
         const distance = Math.hypot((point.lon - pos.lon) * kx, (point.lat - pos.lat) * M_PAR_DEG);
         ecart = cible ? cible.ecart : distance;
-        retour = { cap: capVers(pos, point), distance };
+        retour = { cap: capVers(pos, point), distance, point: { lat: point.lat, lon: point.lon, d: point.d } };
       }
     }
 
@@ -166,6 +171,11 @@ export class Guidage {
       avantDepart: !this.commence,
       horsParcours,
       retour: this.termine ? null : retour,
+      reprise: (() => {
+        if (sur || this.termine || !this.commence) return null;
+        const q = positionA(P.points, this.d);
+        return { lat: q.lat, lon: q.lon, d: q.d };
+      })(),
       prochaine: this.termine ? null : prochaine,
       suivante: this.termine ? null : suivante,
       reste: Math.max(0, P.longueur - this.d),

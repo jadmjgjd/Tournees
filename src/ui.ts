@@ -21,6 +21,7 @@ export const el = {
   consigneSuiteFleche: $('consigne-suite-fleche'),
   consigneSuiteRue: $('consigne-suite-rue'),
   consigneMarque: $('consigne-marque'),
+  consigneLiaison: $('consigne-liaison'),
   consigneBac: $('consigne-bac'),
   collecte: $('collecte'),
   bGauche: $<HTMLButtonElement>('b-gauche'),

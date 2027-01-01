@@ -319,4 +319,23 @@ Pour loger cinq boutons : en route la colonne part du bas (au-dessus de la plaqu
 
 Jamais vu sur le terrain : la justesse des limitations d'OpenStreetMap autour de Grenoble. Au conducteur de dire si le panneau colle aux vrais panneaux.
 
+### Le réseau des rues (nuit du 31/12 au 1/1)
+
+« Vas-y, gère au mieux » : premier des chantiers proposés, celui qui débloque le plus. Jusqu'ici l'appli ne connaissait que le trajet enregistré ; elle connaît maintenant les rues.
+
+**Les données.** `outils/routes.mjs` tourne sur GitHub à la mise en ligne (une fois par mois, en cache, sans bloquer si ça échoue) : il demande à OpenStreetMap toutes les voies roulables de la zone, en quatre rectangles, et `outils/routes-osm.mjs` en fait `carte/routes.json` : les voies coupées aux carrefours (nœuds, tronçons avec sens, vitesse, nom et forme), le seul réseau d'un seul tenant, le tout en écarts d'un mètre. Gardé : tout ce qu'un camion de collecte peut rouler, y compris rues piétonnes et voies privées (lentes, donc évitées s'il y a mieux). Écarté : allées de parking, entrées de garage, chemins de terre. Un résumé est publié dans `carte/routes-resume.json`.
+
+**Le calcul** (`src/carte/routes.ts`, sans dépendance : le même code sert à l'appli, aux essais et au contrôle fait sur GitHub) : accrocher une position à la rue la plus proche (le sens de marche départage au carrefour), puis le chemin le plus rapide (A*), sens uniques respectés. Un demi-tour, sur place ou au carrefour suivant, coûte 45 secondes : un camion ne repart pas en arrière pour rien.
+
+**Ce que l'appli en fait :**
+
+- **les trous d'un enregistrement** (appli quittée un moment) sont bouchés le long des rues au lieu d'un trait droit, pour le guidage comme pour le dessin (`src/guidage/trous.ts`). L'enregistrement lui-même n'est pas touché. Un chemin trop long par rapport à la ligne droite, ou que le camion n'a pas eu le temps de faire, est refusé : le trait droit reste ;
+- **avant le départ et hors de la tournée**, un chemin par les rues est tracé (pointillés bleu clair), guidé virage par virage à l'écran et à la voix, et refait si on ne le suit pas (`src/guidage/liaison.ts`). Sorti en route, on est ramené **là où la tournée a été quittée**, pas au point le plus proche : sur une tournée de collecte, rien ne doit être sauté. Sans réseau, ou sans chemin, la flèche-boussole d'avant reste.
+
+Au passage : une annonce vocale de virage tout proche n'est plus dite deux fois.
+
+Contrôlé par `tests/routes.test.ts`, `tests/trous.test.ts`, `tests/liaison.test.ts` (une ville en damier passée par la vraie fabrication) et `outils/essai-reseau.mjs` (la ville d'essai exportée façon OpenStreetMap, puis la vraie fabrication, puis le navigateur).
+
+Pas encore fait avec le réseau : « Aller au vidage » puis « Reprendre la tournée », le dépôt et le gaz, le chemin dans une rue ajoutée. Jamais vu sur le terrain : tout ce chantier.
+
 ### Étapes 2 à 7 : pas commencées

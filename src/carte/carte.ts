@@ -299,6 +299,8 @@ export interface Carte {
   surRueTouchee(rappel: ((rue: RueTouchee | null | 'approche') => void) | null): void;
   /** Pose une flèche blanche sur le prochain virage. Passer null pour l'enlever. */
   montrerVirage(ligne: [number, number][] | null): void;
+  /** Dessine le chemin qui ramène à la tournée (ou mène à son départ), en pointillés. null pour l'effacer. */
+  montrerLiaison(ligne: [number, number][] | null): void;
   arretsVisibles(visible: boolean): void;
   /** Appelé quand on touche un arrêt sur la carte. */
   surArret(rappel: (a: { debut: number; fin: number }) => void): void;
@@ -389,6 +391,7 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
   let trace: { ligne: [number, number][]; arrets: ArretCarte[] } = { ligne: [], arrets: [] };
   let parcours: { ligne: [number, number][]; fait: number } | null = null;
   let virage: [number, number][] | null = null;
+  let liaison: [number, number][] | null = null;
   let marques: { lat: number; lon: number; texte: string }[] = [];
   let bacs: { lat: number; lon: number }[] = [];
   let ruesAjoutees: RueAjoutee[] = [];
@@ -478,6 +481,9 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
     sourceDe('parcours')?.setData(parcours && parcours.ligne.length >= 2 ? enLigne(parcours.ligne) : rien);
     if (parcours) carte.setPaintProperty('parcours', 'line-gradient', degrade(parcours.fait));
   };
+  const dessinerLiaison = () => {
+    sourceDe('liaison')?.setData(liaison !== null && liaison.length >= 2 ? enLigne(liaison) : rien);
+  };
   const dessinerVirage = () => {
     const ok = virage !== null && virage.length >= 2;
     sourceDe('virage')?.setData(ok ? enLigne(virage!) : rien);
@@ -495,7 +501,7 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
     carte.addImage('bac', pictoBac(), { pixelRatio: 2 });
     carte.addImage('pointe', pictoPointe(), { pixelRatio: 2 });
     carte.addImage('fanion', pictoFanion(), { pixelRatio: 2 });
-    for (const nom of ['trace', 'queue', 'arrets', 'bacs', 'marques', 'virage', 'virage-pointe']) carte.addSource(nom, { type: 'geojson', data: rien });
+    for (const nom of ['trace', 'queue', 'arrets', 'bacs', 'marques', 'virage', 'virage-pointe', 'liaison']) carte.addSource(nom, { type: 'geojson', data: rien });
     carte.addSource('parcours', { type: 'geojson', data: rien, lineMetrics: true });
 
     // Trait épais et rond, bordé de sombre : il se détache des rues claires comme des rues sombres.
@@ -508,6 +514,15 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
     carte.addLayer({ id: 'trace', type: 'line', source: 'trace', layout: arrondi, paint: { 'line-color': TRAJET, 'line-width': epaisseur } });
     // Le bout de trait qui relie le dernier point enregistré au camion : le trait suit la flèche sans à-coup.
     carte.addLayer({ id: 'queue', type: 'line', source: 'queue', layout: arrondi, paint: { 'line-color': TRAJET, 'line-width': epaisseur } });
+    // La liaison : le chemin pour rejoindre la tournée. En pointillés clairs, pour ne pas la confondre avec elle.
+    carte.addLayer({ id: 'liaison-bord', type: 'line', source: 'liaison', layout: arrondi, paint: { 'line-color': BORD, 'line-width': bord } });
+    carte.addLayer({
+      id: 'liaison',
+      type: 'line',
+      source: 'liaison',
+      layout: { 'line-cap': 'butt', 'line-join': 'round' },
+      paint: { 'line-color': '#bfeaff', 'line-width': epaisseur, 'line-dasharray': [1.1, 0.9] },
+    });
     // La flèche du prochain virage : blanche, par-dessus le trait bleu.
     carte.addLayer({
       id: 'virage-bord',
@@ -649,6 +664,7 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
     dessinerMarques();
     dessinerBacs();
     dessinerVirage();
+    dessinerLiaison();
   });
 
   // ── Le camion, vu du dessus : cabine bleue, benne blanche, phares allumés vers l'avant.
@@ -860,6 +876,12 @@ export async function creerCarte(conteneur: HTMLElement, source: Source): Promis
     montrerVirage(ligne) {
       virage = ligne;
       if (chargee) dessinerVirage();
+    },
+    montrerLiaison(ligne) {
+      liaison = ligne;
+      // Lisible de l'extérieur, pour les essais automatiques : la longueur de la liaison dessinée, en points.
+      conteneur.dataset.liaison = String(ligne?.length ?? 0);
+      if (chargee) dessinerLiaison();
     },
     arretsVisibles(visible) {
       arretsAffiches = visible;

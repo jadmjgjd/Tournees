@@ -5,6 +5,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { controlerLimites, decoderLimites } from '../src/carte/limites.ts';
 import { construireLimites, question } from './limites-osm.mjs';
+import { interroger } from './overpass.mjs';
 
 const [sortie, resume] = process.argv.slice(2);
 if (!sortie || !resume) {
@@ -14,38 +15,7 @@ if (!sortie || !resume) {
 const zone = (await readFile('carte/zone.txt', 'utf8')).trim().split(',').map(Number);
 if (zone.length !== 4 || zone.some((n) => !Number.isFinite(n))) throw new Error('carte/zone.txt illisible');
 
-// Plusieurs portes d'entrée publiques vers les mêmes données : on prend la première qui répond.
-const SERVEURS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
-
-async function demander(serveur) {
-  const reponse = await fetch(serveur, {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'tournees (appli de guidage de collecte, github.com/jadmjgjd/Tournees)' },
-    body: `data=${encodeURIComponent(question(zone))}`,
-    signal: AbortSignal.timeout(300000),
-  });
-  if (!reponse.ok) throw new Error(`réponse ${reponse.status}`);
-  const donnees = await reponse.json();
-  if (!Array.isArray(donnees.elements)) throw new Error('réponse sans voies');
-  // Une réponse coupée par manque de temps ou de mémoire le dit dans une remarque : elle ne vaut rien.
-  if (typeof donnees.remark === 'string' && /error|timed out|out of memory/i.test(donnees.remark)) throw new Error(donnees.remark);
-  return donnees.elements;
-}
-
-let elements = null;
-for (let tour = 0; tour < 2 && !elements; tour++) {
-  for (const serveur of SERVEURS) {
-    try {
-      console.log(`Question posée à ${new URL(serveur).host}…`);
-      elements = await demander(serveur);
-      console.log(`${elements.length} voies reçues.`);
-      break;
-    } catch (e) {
-      console.log(`  pas de réponse utilisable : ${e instanceof Error ? e.message : e}`);
-    }
-  }
-  if (!elements) await new Promise((r) => setTimeout(r, 20000));
-}
+const elements = await interroger(question(zone), 'Limitations');
 if (!elements) {
   console.error('::warning::Aucun serveur OpenStreetMap n\'a répondu : pas de limitations cette fois.');
   process.exit(1);

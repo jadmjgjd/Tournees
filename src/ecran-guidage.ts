@@ -2,8 +2,12 @@
 // (flèche, distance, rue à prendre) et celle d'après.
 
 import type { Carte } from './carte/carte';
+import type { Reseau } from './carte/routes';
 import { SuiviRue } from './carte/rue';
 import { Guidage, type EtatGuidage } from './guidage/guidage';
+import { SuiviLiaison, type Liaison } from './guidage/liaison';
+import { nettoyer } from './trace/nettoyage';
+import { boucherTrous } from './guidage/trous';
 import { construireParcours, distanceAnnoncee, phraseManoeuvre, positionA, type Manoeuvre, type Parcours } from './guidage/parcours';
 import { PositionRejouee } from './guidage/rejeu';
 import { SuiviTemps, dureeHabituelle, retardLisible, tempsLisible, type Temps } from './guidage/temps';
@@ -24,6 +28,8 @@ const DUREE_ESSAI_S = 180;
 
 export interface Dependances {
   carte: () => Carte | null;
+  /** Le réseau des rues, quand le téléphone l'a : il bouche les trous de l'enregistrement et ramène sur la tournée. */
+  reseau: () => Reseau | null;
   voix: ServiceVoix;
   ecran: ServiceEcran;
   journal: JournalTraces;
@@ -44,7 +50,12 @@ interface GuidageActif {
   dites: Map<number, Set<number>>;
   /** Les endroits marqués déjà annoncés à la voix. */
   marquesDites: Set<string>;
-  virageMontre: number | null;
+  virageMontre: string | null;
+  /** Le chemin par les rues vers la tournée, quand le camion n'est pas dessus. */
+  suiviLiaison: SuiviLiaison;
+  /** La liaison dessinée sur la carte, et les annonces déjà dites pour ses virages. */
+  liaisonMontree: Liaison | null;
+  ditesLiaison: Map<number, Set<number>>;
   /** Vrai tant que le GPS donne des positions trop floues pour s'y fier. */
   flou: boolean;
   /** Le temps passé, le temps qui reste et le retard sur l'habitude. */
@@ -88,12 +99,35 @@ function afficherConsigne(a: GuidageActif, e: EtatGuidage): void {
   c.hidden = false;
   el.consigneFleche.style.transform = '';
   el.consigneSuite.hidden = true;
+  el.consigneLiaison.hidden = true;
 
   if (e.termine) {
     c.dataset.etat = 'fini';
     el.consigneFleche.innerHTML = fleche('fini');
     el.consigneDistance.textContent = 'Tournée terminée';
     el.consigneRue.textContent = e.saute > 50 ? `${distanceLisible(e.saute)} n'ont pas été faits.` : 'Tout le parcours est fait.';
+    return;
+  }
+  const liaison = e.avantDepart || e.horsParcours ? a.suiviLiaison.liaison : null;
+  // Sorti du parcours tout près d'une rue ajoutée à la main : c'est qu'on est en train de la faire.
+  const ici = a.derniere;
+  const dansRueAjoutee = e.horsParcours && ici !== null && a.ruesAFaire.some((r) => distance(r, ici) < 400);
+  if (liaison) {
+    // Le réseau des rues sait comment rejoindre la tournée : on guide vers elle, virage par virage.
+    const l = liaison.etat;
+    c.dataset.etat = 'liaison';
+    el.consigneLiaison.hidden = false;
+    el.consigneLiaison.textContent = `${liaison.versDepart ? 'Départ de la tournée' : dansRueAjoutee ? 'Rue ajoutée, puis retour sur la tournée' : 'Retour sur la tournée'} : ${distanceLisible(l.reste)}`;
+    if (!l.prochaine) {
+      el.consigneFleche.innerHTML = fleche('droit');
+      el.consigneDistance.textContent = distanceAnnoncee(l.reste);
+      el.consigneRue.textContent = liaison.versDepart ? "Tout droit jusqu'au départ" : "Tout droit jusqu'à la tournée";
+      return;
+    }
+    const m = l.prochaine.manoeuvre;
+    el.consigneFleche.innerHTML = fleche(m.type);
+    el.consigneDistance.textContent = distanceAnnoncee(l.prochaine.distance);
+    el.consigneRue.textContent = m.type === 'demi-tour' ? 'Demi-tour' : (m.rue ?? (m.type.includes('gauche') ? 'À gauche' : 'À droite'));
     return;
   }
   if (e.avantDepart || e.horsParcours) {
@@ -104,9 +138,6 @@ function afficherConsigne(a: GuidageActif, e: EtatGuidage): void {
     el.consigneFleche.innerHTML = fleche('droit');
     el.consigneFleche.style.transform = `rotate(${Math.round(angle)}deg)`;
     el.consigneDistance.textContent = e.retour ? distanceLisible(e.retour.distance) : '';
-    // Sorti du parcours tout près d'une rue ajoutée à la main : c'est qu'on est en train de la faire.
-    const ici = a.derniere;
-    const dansRueAjoutee = e.horsParcours && ici !== null && a.ruesAFaire.some((r) => distance(r, ici) < 400);
     el.consigneRue.textContent = dansRueAjoutee ? 'Rue ajoutée : fais-la, puis reviens' : e.horsParcours ? 'Reviens sur le parcours' : 'Va au départ de la tournée';
     return;
   }
@@ -129,16 +160,23 @@ function afficherConsigne(a: GuidageActif, e: EtatGuidage): void {
 }
 
 function annoncer(a: GuidageActif, e: EtatGuidage): void {
-  if (a.essai || !e.prochaine || e.horsParcours || e.avantDepart) return;
-  const m = e.prochaine.manoeuvre;
-  const dites = a.dites.get(m.d) ?? new Set<number>();
-  a.dites.set(m.d, dites);
+  if (a.essai) return;
+  // Hors de la tournée, ce sont les virages de la liaison qu'on annonce ; dessus, ceux de la tournée.
+  const horsTournee = e.horsParcours || e.avantDepart;
+  const liaison = horsTournee ? a.suiviLiaison.liaison : null;
+  const prochaine = liaison ? liaison.etat.prochaine : horsTournee ? null : e.prochaine;
+  if (!prochaine) return;
+  const registre = liaison ? a.ditesLiaison : a.dites;
+  const m = prochaine.manoeuvre;
+  const dites = registre.get(m.d) ?? new Set<number>();
+  registre.set(m.d, dites);
   for (const seuil of ANNONCES) {
-    if (dites.has(seuil) || e.prochaine.distance > seuil) continue;
-    // Les annonces plus lointaines ne sont plus utiles une fois celle-ci dite.
-    for (const s of ANNONCES) if (s >= seuil) dites.add(s);
+    if (dites.has(seuil) || prochaine.distance > seuil) continue;
+    // Les annonces plus lointaines ne sont plus utiles une fois celle-ci dite. Et si le virage est déjà tout près
+    // (il vient d'apparaître, juste après un autre), celle-ci est la seule : on ne la répète pas dix mètres plus loin.
+    for (const s of ANNONCES) if (s >= seuil || prochaine.distance <= 60) dites.add(s);
     const phrase = phraseManoeuvre(m.type, m.rue);
-    const texte = seuil > 60 && e.prochaine.distance > 60 ? `Dans ${Math.round(e.prochaine.distance / 50) * 50} mètres, ${phrase}.` : `${phrase.charAt(0).toUpperCase()}${phrase.slice(1)}.`;
+    const texte = seuil > 60 && prochaine.distance > 60 ? `Dans ${Math.round(prochaine.distance / 50) * 50} mètres, ${phrase}.` : `${phrase.charAt(0).toUpperCase()}${phrase.slice(1)}.`;
     void a.dep.voix.dire(texte).catch(() => undefined);
     break;
   }
@@ -162,6 +200,19 @@ function surPosition(p: Position): void {
   const carte = a.dep.carte();
   majVitesse(p.vitesse);
   majLimite(p);
+  // Pas sur la tournée (pas encore partie, ou quittée) : le réseau des rues trace le chemin pour la rejoindre.
+  const reseau = a.dep.reseau();
+  if (!e.retour || e.termine) a.suiviLiaison.oublier();
+  // Avant le départ, on va au début de la tournée ; sorti en route, on revient là où on l'a quittée, pour ne rien sauter.
+  else if (reseau && (e.avantDepart || e.horsParcours)) a.suiviLiaison.maj(reseau, p, e.avantDepart || !e.reprise ? e.retour.point : e.reprise, e.avantDepart, p.horodatage);
+  const liaison = e.avantDepart || e.horsParcours ? a.suiviLiaison.liaison : null;
+  if (liaison !== a.liaisonMontree) {
+    a.liaisonMontree = liaison;
+    a.ditesLiaison = new Map();
+    carte?.montrerLiaison(liaison ? liaison.ligne : null);
+    // Lisible de l'extérieur, pour les essais automatiques : combien de chemins ont été calculés.
+    document.body.dataset.liaisons = String(a.suiviLiaison.calculs);
+  }
   if (carte) {
     // Tant que le camion suit le parcours, la flèche est posée sur la ligne et tournée dans son sens :
     // les quelques mètres d'erreur du GPS ne la font pas flotter à côté de la rue.
@@ -172,10 +223,13 @@ function surPosition(p: Position): void {
       affichee = { ...p, lat: ici.lat, lon: ici.lon, cap: devant.d > ici.d ? capVers(ici, devant) : p.cap };
     }
     carte.montrerPosition(affichee, a.parcours.longueur > 0 ? e.d / a.parcours.longueur : 0);
-    const cle = e.prochaine && !e.horsParcours && !e.avantDepart ? e.prochaine.manoeuvre.d : null;
+    // La flèche blanche du prochain virage : celui de la liaison quand on rejoint la tournée, sinon celui de la tournée.
+    const virageLiaison = liaison?.etat.prochaine?.manoeuvre ?? null;
+    const virageTournee = e.prochaine && !e.horsParcours && !e.avantDepart ? e.prochaine.manoeuvre : null;
+    const cle = liaison ? (virageLiaison ? `liaison ${a.suiviLiaison.calculs} ${virageLiaison.d}` : null) : virageTournee ? `tournee ${virageTournee.d}` : null;
     if (cle !== a.virageMontre) {
       a.virageMontre = cle;
-      carte.montrerVirage(e.prochaine && cle !== null ? ligneDuVirage(a.parcours, e.prochaine.manoeuvre) : null);
+      carte.montrerVirage(liaison && virageLiaison ? ligneDuVirage(liaison.parcours, virageLiaison) : virageTournee ? ligneDuVirage(a.parcours, virageTournee) : null);
     }
     majPlaque(carte, suiviRue);
   }
@@ -219,14 +273,17 @@ export async function lancerGuidage(fiche: FicheTrace, essai: boolean, dep: Depe
   const points = await dep.journal.points(fiche);
   // Une rue qu'on ne fait que le lundi n'est rappelée que le lundi.
   const marquesDuJour = (fiche.marques ?? []).filter((m) => valableLeJour(m, Date.now()));
-  const parcours = construireParcours(points, fiche.arrets, fiche.rues ?? [], marquesDuJour);
+  const parcours = construireParcours(points, fiche.arrets, fiche.rues ?? [], marquesDuJour, dep.reseau());
   if (parcours.points.length < 2 || parcours.longueur < 50) {
     dire('Cette trace est trop courte pour être refaite.');
     return false;
   }
   const duree = Math.max(1, parcours.dureeS);
   const acceleration = essai ? Math.max(4, duree / DUREE_ESSAI_S) : 1;
-  const source = essai ? new PositionRejouee(points, acceleration) : dep.position;
+  // L'essai sans rouler rejoue l'enregistrement ; quand des trous ont été bouchés, il rejoue aussi les bouts rajoutés,
+  // sinon le camion sauterait par-dessus.
+  const rejouee = essai && parcours.trousBouches > 0 ? boucherTrous(nettoyer(points, fiche.arrets), [], dep.reseau()).trace : points;
+  const source = essai ? new PositionRejouee(rejouee, acceleration) : dep.position;
   // L'allure de référence : celle de l'enregistrement, ramenée à la durée habituelle de la tournée.
   const temps = new SuiviTemps(parcours, dureeHabituelle(dureesConnues(fiche)).moyenneS, acceleration);
   actif = {
@@ -240,6 +297,9 @@ export async function lancerGuidage(fiche: FicheTrace, essai: boolean, dep: Depe
     dites: new Map(),
     marquesDites: new Set(),
     virageMontre: null,
+    suiviLiaison: new SuiviLiaison(),
+    liaisonMontree: null,
+    ditesLiaison: new Map(),
     flou: false,
     temps,
     ruesAFaire: marquesDuJour.filter((m) => m.type === 'rue-a-ajouter').map((m) => ({ lat: m.lat, lon: m.lon })),
@@ -264,6 +324,9 @@ export async function lancerGuidage(fiche: FicheTrace, essai: boolean, dep: Depe
   el.consigneDistance.textContent = '';
   el.consigneRue.textContent = 'Recherche de la position…';
   el.consigneSuite.hidden = true;
+  el.consigneLiaison.hidden = true;
+  // Lisible de l'extérieur, pour les essais automatiques : trous de l'enregistrement bouchés et restés.
+  document.body.dataset.trous = `${parcours.trousBouches}/${parcours.trousRestes}`;
   chiffresGuidage(actif, temps.maj(Date.now(), { d: 0, avantDepart: true, termine: false }), parcours.longueur, parcours.bacs.length, parcours.arrets.length);
 
   const carte = dep.carte();
@@ -293,9 +356,11 @@ export async function quitterGuidage(): Promise<void> {
   const carte = a.dep.carte();
   carte?.montrerParcours(null);
   carte?.montrerVirage(null);
+  carte?.montrerLiaison(null);
   carte?.cacherCamion();
   document.body.classList.remove('en-route', 'guidage');
   el.consigne.hidden = true;
+  el.consigneLiaison.hidden = true;
   el.consigneMarque.hidden = true;
   el.consigneBac.hidden = true;
   el.rue.hidden = true;

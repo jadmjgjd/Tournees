@@ -1,8 +1,10 @@
 // Transforme une trace enregistrée en un parcours à refaire : la ligne à suivre, les virages
 // (« manœuvres ») avec le nom de la rue à prendre, et les arrêts. Code pur : testé automatiquement.
 
+import type { Reseau } from '../carte/routes';
 import { nettoyer } from '../trace/nettoyage';
 import { capVers, coteMarque, distance, estCollecte, placeDuBac, texteMarque, type Arret, type ChangementRue, type Cote, type Marque, type PointTrace } from '../trace/trace';
+import { boucherTrous } from './trous';
 
 export interface PointParcours {
   lat: number;
@@ -53,6 +55,9 @@ export interface Parcours {
   marques: MarqueParcours[];
   /** Les points de collecte marqués, dans l'ordre du parcours. */
   bacs: BacParcours[];
+  /** Les trous de l'enregistrement bouchés le long des rues, et ceux restés en trait droit. */
+  trousBouches: number;
+  trousRestes: number;
 }
 
 /** Un point de collecte sur le parcours : à quelle distance du départ, et de quel côté sont les bacs. */
@@ -119,10 +124,16 @@ function rueAuTemps(rues: ChangementRue[], t: number): string | null {
   return nom;
 }
 
-export function construireParcours(brute: PointTrace[], arrets: Arret[] = [], rues: ChangementRue[] = [], marques: Marque[] = []): Parcours {
+/**
+ * `reseau` : le réseau des rues, quand le téléphone l'a. Il sert à boucher les trous de l'enregistrement
+ * (appli quittée un moment) en suivant les vraies rues au lieu d'un trait droit.
+ */
+export function construireParcours(brute: PointTrace[], arrets: Arret[] = [], ruesNotees: ChangementRue[] = [], marques: Marque[] = [], reseau: Reseau | null = null): Parcours {
   const R = REGLAGES_PARCOURS;
   // Sans le tremblement des arrêts ni les sauts du GPS : on ne guide pas sur un trait qui zigzague.
-  const trace = nettoyer(brute, arrets);
+  const bouchee = boucherTrous(nettoyer(brute, arrets), ruesNotees, reseau);
+  const trace = bouchee.trace;
+  const rues = bouchee.rues;
   const points: PointParcours[] = [];
   const t0 = trace[0]?.t ?? 0;
   let d = 0;
@@ -138,7 +149,7 @@ export function construireParcours(brute: PointTrace[], arrets: Arret[] = [], ru
   }
   const longueur = d;
   const dureeS = trace.length > 0 ? (trace[trace.length - 1].t - t0) / 1000 : 0;
-  if (points.length < 2) return { points, longueur, dureeS, manoeuvres: [], arrets: [], marques: [], bacs: [] };
+  if (points.length < 2) return { points, longueur, dureeS, manoeuvres: [], arrets: [], marques: [], bacs: [], trousBouches: 0, trousRestes: 0 };
 
   // ── Les virages : là où le cap change nettement sur une courte distance.
   const virage = (s: number): number => {
@@ -220,7 +231,7 @@ export function construireParcours(brute: PointTrace[], arrets: Arret[] = [], ru
     }
   }
 
-  return { points, longueur, dureeS, manoeuvres, arrets: arretsParcours, marques: marquesParcours, bacs };
+  return { points, longueur, dureeS, manoeuvres, arrets: arretsParcours, marques: marquesParcours, bacs, trousBouches: bouchee.bouches, trousRestes: bouchee.restes };
 }
 
 /** Distance telle qu'on l'annonce : arrondie, pour ne pas changer à chaque mètre. */

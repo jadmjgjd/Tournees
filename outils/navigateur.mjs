@@ -23,6 +23,24 @@ export function surRueEstOuest(i, x) {
   return { latitude: CENTRE.lat + y / M_LAT, longitude: CENTRE.lon + x / M_LON };
 }
 
+/** Point de la rue nord-sud numéro j (4 = Cours Jean Jaurès), à y mètres au nord du centre. */
+export function surRueNordSud(j, y) {
+  const ampleur = j === 4 ? 5 : 14;
+  const x = -DEMI + j * PAS + ampleur * Math.sin(y / 110 + j * 2.3);
+  return { latitude: CENTRE.lat + y / M_LAT, longitude: CENTRE.lon + x / M_LON };
+}
+
+/** Le carrefour de la rue est-ouest i et de la rue nord-sud j : x et y en mètres autour du centre. */
+export function croisement(i, j) {
+  let x = -DEMI + j * PAS;
+  let y = -DEMI + i * PAS;
+  for (let k = 0; k < 30; k++) {
+    y = -DEMI + i * PAS + (i === 4 ? 5 : 14) * Math.sin(x / 95 + i * 1.7);
+    x = -DEMI + j * PAS + (j === 4 ? 5 : 14) * Math.sin(y / 110 + j * 2.3);
+  }
+  return { x, y: -DEMI + i * PAS + (i === 4 ? 5 : 14) * Math.sin(x / 95 + i * 1.7) };
+}
+
 export async function ouvrir({ site, carte, port = 4179, largeur = 390, hauteur = 844, nettete = 2 }) {
   const racine = `/tmp/site-essai-${port}`;
   await rm(racine, { recursive: true, force: true });
@@ -31,6 +49,8 @@ export async function ouvrir({ site, carte, port = 4179, largeur = 390, hauteur 
   await cp(carte, join(racine, 'tournees', 'carte', 'grenoble.pmtiles'));
   // Les limitations de vitesse d'essai, fabriquées à côté de la carte : servies au même endroit que sur le vrai site.
   await cp(carte.replace(/\.pmtiles$/, '.limites.json'), join(racine, 'tournees', 'carte', 'limites.json')).catch(() => undefined);
+  // Et le réseau des rues d'essai, fabriqué par outils/routes.mjs à partir de la ville d'essai.
+  await cp(carte.replace(/\.pmtiles$/, '.routes.json'), join(racine, 'tournees', 'carte', 'routes.json')).catch(() => undefined);
 
   const serveur = createServer(async (req, res) => {
     try {
