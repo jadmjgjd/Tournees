@@ -340,4 +340,16 @@ Contrôlé par `tests/routes.test.ts`, `tests/trous.test.ts`, `tests/liaison.tes
 
 Pas encore fait avec le réseau : « Aller au vidage » (il faut d'abord savoir où il est : adresse jamais reçue, ou un lieu à poser sur la carte), le dépôt et le gaz, le chemin dans une rue ajoutée. Le retour « là où on s'est arrêté » après un vidage est déjà couvert : c'est le retour sur la tournée. Jamais vu sur le terrain : tout ce chantier.
 
+### La tournée dans le désordre (1/1, 3 h 26)
+
+« Si je fais la tournée en désordre, ça doit aussi s'adapter. » Jusqu'ici le guidage suivait un seul fil, du début à la fin de l'enregistrement. Il retient maintenant **ce qui est fait** (`src/guidage/couverture.ts`, et le moteur dans `src/guidage/guidage.ts`) :
+
+- **le travail**, ce sont les morceaux du parcours où il y a des bacs (de 40 m avant à 10 m après chacun, recollés quand ils sont à moins de 60 m). Le reste n'est que du trajet : on le suit dans l'ordre, personne n'y retourne exprès. Sans bac marqué, tout le parcours compte ;
+- **ce qui est roulé est fait.** Un décrochage du GPS (retrouvé moins de 400 m plus loin, en moins de deux minutes, sans s'être éloigné de plus de 80 m de la ligne) compte comme fait ; un vrai détour par une autre rue, non ;
+- **on peut prendre la tournée n'importe où** : il suffit de rouler sur une de ses rues, dans son sens, sur un morceau pas encore fait, trois positions de suite. Vaut aussi pour commencer au milieu. Un morceau déjà fait ne se reprend pas ;
+- **quand le parcours devant n'a plus rien à faire** (plus de travail, ou plus de 250 m déjà faits avant le prochain), l'appli envoie au morceau à faire le plus proche : pilule « Suite de la tournée », chemin par les rues ;
+- **la tournée est terminée quand tout le travail est fait**, où que soit le camion. Dans l'ordre, rien ne change : on suit le parcours jusqu'au bout, retour au dépôt compris.
+
+Les compteurs (bacs restants, distance, temps) se comptent alors sur ce qui est fait, plus sur l'endroit où l'on est. Contrôlé par `tests/desordre.test.ts` et la fin de `outils/essai-reseau.mjs` (tournée commencée par la dernière rue). Limite : le chemin vers la suite est calculé sans connaître les interdictions aux camions.
+
 ### Étapes 2 à 7 : pas commencées

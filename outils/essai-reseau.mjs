@@ -205,6 +205,38 @@ await page.waitForFunction(() => !document.getElementById('confirmation').hidden
 await page.click('#b-oui');
 await pause(800);
 
+// ── 4. La tournée dans le désordre : il commence par la fin (la dernière rue), en roulant simplement dessus ──
+const bacsAffiches = async () => Number((/(\d+)/.exec((await page.$$eval('#instruments > div', (cases) => cases.map((c) => c.textContent.trim().replace(/\s+/g, ' ')).find((c) => /Bacs/.test(c)) ?? '')) ?? '') ?? [])[1] ?? -1);
+const fin = entiere.points.filter((p) => p[0] >= 452);
+await n.gps({ latitude: fin[0][1], longitude: fin[0][2] }, 0, 0);
+await dansLaTournee("Tournée d'essai", 'Refaire cette tournée');
+await page.waitForFunction(() => document.body.classList.contains('guidage'), { timeout: 10000 });
+await pause(1200);
+const bacsAuDepart = await bacsAffiches();
+let capConnu = 0;
+const etatsFin = [];
+for (const [, lat, lon, , v, cap] of fin) {
+  if (cap !== null) capConnu = cap;
+  await n.gps({ latitude: lat, longitude: lon }, v ?? 0, capConnu);
+  await pause(700);
+  etatsFin.push((await consigne()).etat);
+}
+// Encore quelques secondes à l'arrêt au bout du parcours.
+for (let i = 0; i < 4; i++) {
+  await n.gps({ latitude: fin.at(-1)[1], longitude: fin.at(-1)[2] }, 0, capConnu);
+  await pause(1000);
+}
+c = await consigne();
+const bacsAuBout = await bacsAffiches();
+verifier('commencée par la dernière rue : la tournée est prise là, sans passer par le départ', etatsFin.includes('virage') && etatsFin.indexOf('virage') < 12, `états : ${[...new Set(etatsFin)].join(', ')} ; prise à la position ${etatsFin.indexOf('virage') + 1}`);
+verifier('seuls les bacs de cette rue sont décomptés', bacsAuDepart === 19 && bacsAuBout > 0 && bacsAuBout < bacsAuDepart, `${bacsAuDepart} bacs au départ, ${bacsAuBout} au bout`);
+verifier('au bout du parcours, la tournée n\'est pas finie : l\'appli emmène vers ce qui reste', c.etat === 'liaison' && /^Suite de la tournée : /.test(c.liaison ?? '') && c.trait > 5, `${c.etat} | ${c.liaison} | ${c.distance} | ${c.rue}`);
+await page.screenshot({ path: join(captures, 'reseau-6-suite-de-la-tournee.png') });
+await page.click('#b-essai');
+await page.waitForFunction(() => !document.getElementById('confirmation').hidden, { timeout: 5000 });
+await page.click('#b-oui');
+await pause(800);
+
 const graves = erreurs.filter((e) => !/favicon/.test(e));
 verifier('aucune erreur dans la page', graves.length === 0, graves.join(' ; '));
 await n.fermer();
