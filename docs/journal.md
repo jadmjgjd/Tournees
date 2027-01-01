@@ -336,6 +336,8 @@ Au passage : une annonce vocale de virage tout proche n'est plus dite deux fois.
 
 Contrôlé par `tests/routes.test.ts`, `tests/trous.test.ts`, `tests/liaison.test.ts` (une ville en damier passée par la vraie fabrication) et `outils/essai-reseau.mjs` (la ville d'essai exportée façon OpenStreetMap, puis la vraie fabrication, puis le navigateur).
 
-Pas encore fait avec le réseau : « Aller au vidage » puis « Reprendre la tournée », le dépôt et le gaz, le chemin dans une rue ajoutée. Jamais vu sur le terrain : tout ce chantier.
+**Le vrai réseau, fabriqué sur GitHub le 1/1 :** 51 923 tronçons, 43 892 nœuds, 4 506 km de rues, fichier de 2,3 Mo lu en 0,1 s ; sur 198 chemins tirés au hasard autour du centre, 196 trouvés, détour moyen 1,58 fois la ligne droite, environ 6 000 nœuds visités par recherche. En ligne depuis la version du 1/1 à 01:44.
+
+Pas encore fait avec le réseau : « Aller au vidage » (il faut d'abord savoir où il est : adresse jamais reçue, ou un lieu à poser sur la carte), le dépôt et le gaz, le chemin dans une rue ajoutée. Le retour « là où on s'est arrêté » après un vidage est déjà couvert : c'est le retour sur la tournée. Jamais vu sur le terrain : tout ce chantier.
 
 ### Étapes 2 à 7 : pas commencées
